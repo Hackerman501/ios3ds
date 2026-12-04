@@ -131,13 +131,14 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
             os.path.join(ROOT, "tools", "ios3ds-input", "shim", "input.c"),
             os.path.join(ROOT, "tools", "ios3ds-wifi", "shim", "net.c"),
             os.path.join(ROOT, "tools", "ios3ds-mcu", "shim", "mcu.c")]
-    srcs += sorted(__import__("glob").glob(os.path.join(sd, "audio*.[cS]")))     # docs/audio.md
     # the GPU part: link.ld places every object named *pica*.o at GPU_PART_VA (gpu.bin)
     srcs += [os.path.join(sd, "pica.c"),
              os.path.join(sd, "pica_stereo.c"),
              os.path.join(ROOT, "tools", "ios3ds-pica", "src", "pica_drv.c"),
              os.path.join(ROOT, "tools", "ios3ds-pica", "src", "pica_mirror.c"),
-             os.path.join(sd, "cam.c")]                     # camera data side (docs/camera.md)
+             os.path.join(sd, "cam.c"),                     # camera data side (docs/camera.md)
+             os.path.join(sd, "pica_audio.c"),              # audio driver (docs/audio.md)
+             os.path.join(sd, "pica_audio_glue.S")]         # audio glue (docs/audio.md)
     if idle:
         # pica_idle.c lands in the GPU part (link.ld matches *pica*.o); the
         # main shim is untouched, so the default build keeps its hash.
