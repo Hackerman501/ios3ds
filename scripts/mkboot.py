@@ -129,7 +129,7 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
     srcs = [os.path.join(sd, "entry.S"), os.path.join(sd, "blk.c"), os.path.join(sd, "gpu_glue.c"),
             os.path.join(sd, "pica_quiet.c"),    # IOKit quiet at boot (docs/boot-perf.md) - GPU part
             os.path.join(ROOT, "tools", "ios3ds-input", "shim", "input.c"),
-            os.path.join(ROOT, "tools", "ios3ds-wifi", "shim", "net.c"),
+            os.path.join(ROOT, "tools", "ios3ds-wifi", "shim", "pica_net.c"),  # GPU part
             os.path.join(ROOT, "tools", "ios3ds-mcu", "shim", "mcu.c")]
     srcs += sorted(__import__("glob").glob(os.path.join(sd, "audio*.[cS]")))     # docs/audio.md
     # the GPU part: link.ld places every object named *pica*.o at GPU_PART_VA (gpu.bin)
@@ -185,7 +185,7 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
             # ~600 bytes more than the Arm GNU toolchain here. -Os on the
             # cold-ish objects leaves ~1.6 KiB of headroom with this gcc.
             b = os.path.basename(s)
-            opt = ["-O2"] if b == "pica_mirror.c" else []
+            opt = []  # Use -Os for all (pica_mirror.c was -O2 but GPU part is tight)
             subprocess.run([gcc] + flags + opt + ["-c", s, "-o", o], check=True)
             objs.append(o)
         subprocess.run([gcc] + flags + ["-T", link] + objs +
