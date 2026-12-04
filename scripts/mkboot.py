@@ -110,6 +110,10 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
              "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
              # Disable inlining to reduce code size (CI's newer gcc inlines more aggressively)
              "-fno-inline", "-fno-inline-small-functions", "-fno-inline-functions-called-once",
+             # Disable other codegen features that add size
+             "-fno-stack-protector", "-fno-exceptions", "-fno-rtti",
+             "-fno-threadsafe-statics", "-fno-unroll-loops",
+             "-fomit-frame-pointer",
              # Allow linker to garbage collect unused sections
              "-ffunction-sections", "-fdata-sections",
              "-I" + os.path.join(ROOT, "boot", "common"),
