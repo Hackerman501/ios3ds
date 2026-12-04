@@ -185,7 +185,7 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
             # ~600 bytes more than the Arm GNU toolchain here. -Os on the
             # cold-ish objects leaves ~1.6 KiB of headroom with this gcc.
             b = os.path.basename(s)
-            opt = []  # Use -Os for all (pica_mirror.c was -O2 but GPU part is tight)
+            opt = ["-O2"] if b == "pica_mirror.c" else []
             subprocess.run([gcc] + flags + opt + ["-c", s, "-o", o], check=True)
             objs.append(o)
         subprocess.run([gcc] + flags + ["-T", link] + objs +
