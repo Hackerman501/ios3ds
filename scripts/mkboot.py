@@ -108,6 +108,8 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
              "-ffixed-r9",
              # Reduce code size: disable unwind tables (CI's newer gcc emits more metadata)
              "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
+             # Allow linker to garbage collect unused sections
+             "-ffunction-sections", "-fdata-sections",
              "-I" + os.path.join(ROOT, "boot", "common"),
              "-I" + sd,
              "-I" + os.path.join(ROOT, "tools", "ios3ds-pica", "include")]
@@ -181,7 +183,7 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
             subprocess.run([gcc] + flags + opt + ["-c", s, "-o", o], check=True)
             objs.append(o)
         subprocess.run([gcc] + flags + ["-T", link] + objs +
-                       ["-lgcc", "-o", elf, "-Wl,--no-warn-rwx-segments"], check=True)
+                       ["-lgcc", "-o", elf, "-Wl,--gc-sections", "-Wl,--no-warn-rwx-segments"], check=True)
         out = os.path.join(outdir, "shim.bin")
         subprocess.run([objcopy, "-O", "binary", "-R", ".gpu", elf, out], check=True)
         gpart = os.path.join(td, "gpu_part.bin")
