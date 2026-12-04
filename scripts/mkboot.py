@@ -108,6 +108,8 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
              "-ffixed-r9",
              # Reduce code size: disable unwind tables (CI's newer gcc emits more metadata)
              "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
+             # Disable inlining to reduce code size (CI's newer gcc inlines more aggressively)
+             "-fno-inline", "-fno-inline-small-functions", "-fno-inline-functions-called-once",
              # Allow linker to garbage collect unused sections
              "-ffunction-sections", "-fdata-sections",
              "-I" + os.path.join(ROOT, "boot", "common"),
