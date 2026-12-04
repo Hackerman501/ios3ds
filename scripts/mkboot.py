@@ -164,7 +164,7 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
             # the same, so the shim still lands at SHIM_PA / GPU_BIN_PA.
             text = open(link).read()
             for old, new in ((0x80840000, virt_base + SHIM_PA - PHYS_BASE),
-                             (0x80845FF0, virt_base + SHIM_PA - PHYS_BASE + 0x5FF0),
+                             (0x80846000, virt_base + SHIM_PA - PHYS_BASE + 0x6000),
                              (0x808B0000, virt_base + GPU_BIN_PA - PHYS_BASE),
                              (0x808B8000, virt_base + GPU_BIN_PA - PHYS_BASE + GPU_PART_SIZE)):
                 text = text.replace("%08X" % old, "%08X" % new).replace("%08x" % old, "%08x" % new)
