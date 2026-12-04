@@ -69,7 +69,7 @@ static uint32_t pixel(uint32_t fb, uint32_t col, uint32_t row)
    decides inside display_blit) */
 static void blit(void)
 {
-    display_stereo_probe(CLCD_PA);
+    display_stereo_probe(CLCD_PA, 0);
     display_blit(CLCD_PA);
 }
 

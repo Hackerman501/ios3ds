@@ -34,15 +34,18 @@ jobs:
       - name: Host tools (python3, a host cc for the PICA mirror command lists)
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends python3 gcc libc6-dev make git ca-certificates \
-            llvm-objdump python3-cryptography >/dev/null
+          apt-get install -y -qq --no-install-recommends python3 gcc libc6-dev make git ca-certificates >/dev/null
+      - name: Set cross compiler for container
+        run: echo "CROSS=/opt/devkitpro/devkitARM/bin/arm-none-eabi-" >> $GITHUB_ENV
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Mark the checkout safe for git (container runs as root)
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: ios3ds.firm (ARM9 monitor + ARM11 stub)
-        run: make firm
+        run: make firm CROSS="${CROSS}"
+        env:
+          CROSS: ${{ env.CROSS }}
       - name: Kernel shim (shim.bin + gpu.bin)
         run: make shim
       - name: Homebrew Launcher app (ios3ds.3dsx)
