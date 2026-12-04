@@ -188,8 +188,6 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
             opt = []
             if b == "pica_mirror.c":
                 opt = ["-O2"]
-            elif b == "pica_stereo.c":
-                opt = ["-fno-merge-constants"]  # preserve GX_VA literal for gpu3d.bin patching
             subprocess.run([gcc] + flags + opt + ["-c", s, "-o", o], check=True)
             objs.append(o)
         subprocess.run([gcc] + flags + ["-T", link] + objs +

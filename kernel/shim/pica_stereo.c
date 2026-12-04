@@ -18,15 +18,20 @@
 #include "gpu_mirror.h"
 #include "stereo.h"
 
-#define ST_GX_VA      0xBFE00000u              /* entry.S: PA 0x10400000 */
+/* GX block base VA (entry.S: PDC_VA = PA 0x10400000 -> VA 0xBFE00000).
+   mkboot.py patches the raw 0xBFE00000 literal in gpu3d.bin to 0xBFE00400
+   (PDC0) for stereo3d=1. Keep as a variable so the literal appears in the
+   binary; the compiler must not constant-fold base+offset into one immediate. */
+static volatile uint32_t * const GX_BASE = (volatile uint32_t *)0xBFE00000u;
+
 /* PDC0 sits at +0x400 in the GX block (entry.S PDC0). The default gpu.bin
    was built with base 0, so its "PDC0" writes hit 0x10400024..0x10400098
    instead (found in QEMU: PDC0 +0x70 never left 2D, re-log 155 stereo 4).
    That gpu.bin must stay byte-identical (the 4.2.1 hashes), so the fix ships
    as a second GPU part, gpu3d.bin: scripts/mkboot.py copies gpu.bin and
-   moves this file's one ST_GX_VA literal to 0xBFE00400 (PDC0), so no other
+   moves this file's one GX_BASE literal to 0xBFE00400 (PDC0), so no other
    byte or address changes. The ARM9 loads it only with boot.cfg stereo3d=1. */
-#define ST_REG(off)   (*(volatile uint32_t *)(ST_GX_VA + (off)))
+#define ST_REG(off)   (GX_BASE[(off) / 4])
 
 /* the mirror only runs on a GL present or a config change; a PDC 2D/3D
    switch is one such config change (the eyes must be rebuilt even when the
@@ -64,7 +69,6 @@ static void st_cache(volatile uint32_t *p, int clean)
 void shim_stereo_poll(void)
 {
     volatile gmbox_t *gm = (volatile gmbox_t *)(SHIM_VA + SHIM_GM_OFF);
-    (void)ST_GX_VA;  // force GX_VA literal to appear for gpu3d.bin patching (mkboot.py)
 
     if (gm->magic != GM_MAGIC || !gm->gpu_enable)
         return;
