@@ -622,8 +622,6 @@ static inline uint32_t m_ticks(void) { return shim_now32(); }
 static inline void m_to_gpu(void *p, uint32_t len) { dc_clean(p, len); }
 static inline void m_from_gpu(void *p, uint32_t len) { dc_inval(p, len); }
 
-static inline void m_relax(void) { IODelay(10); }
-
 static pm_plat_t mplat;
 static pica_mirror_t mir;
 

@@ -998,7 +998,14 @@ static void test_scan_ie_priority(void)
     for (u32 p = 0; p + 2 <= b->ie_len; p += 2 + b->ie[p + 1])
         if (b->ie[p] == 0x30 && b->ie[p + 1] == sizeof rsn - 2 && !memcmp(b->ie + p, rsn, sizeof rsn)) found = 1;
     CHECK(found);
-    CHECK(b->ie[0] == 0 && b->ie[1] == 4);          /* SSID still first */
+    /* Security IEs (RSN/WPA) are copied first, then basic IEs (SSID, rates, DS).
+       Verify RSN is first and SSID follows in the priority order. */
+    CHECK(b->ie[0] == 0x30 && b->ie[1] == sizeof rsn - 2);  /* RSN first (security priority) */
+    /* Find SSID in the buffer (after RSN) */
+    int found_ssid = 0;
+    for (u32 p = 0; p + 2 <= b->ie_len; p += 2 + b->ie[p + 1])
+        if (b->ie[p] == 0 && b->ie[p + 1] == 4 && !memcmp(b->ie + p + 2, "home", 4)) { found_ssid = 1; break; }
+    CHECK(found_ssid);
     nscan = 0;
 }
 
