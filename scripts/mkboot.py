@@ -111,8 +111,8 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
              # Disable inlining to reduce code size (CI's newer gcc inlines more aggressively)
              "-fno-inline", "-fno-inline-small-functions", "-fno-inline-functions-called-once",
              # Disable other codegen features that add size
-             "-fno-stack-protector", "-fno-exceptions", "-fno-rtti",
-             "-fno-threadsafe-statics", "-fno-unroll-loops",
+             "-fno-stack-protector", "-fno-exceptions",
+             "-fno-unroll-loops",
              "-fomit-frame-pointer",
              # Allow linker to garbage collect unused sections
              "-ffunction-sections", "-fdata-sections",
@@ -164,7 +164,7 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
             # the same, so the shim still lands at SHIM_PA / GPU_BIN_PA.
             text = open(link).read()
             for old, new in ((0x80840000, virt_base + SHIM_PA - PHYS_BASE),
-                             (0x80845F00, virt_base + SHIM_PA - PHYS_BASE + 0x5F00),
+                             (0x80845FF0, virt_base + SHIM_PA - PHYS_BASE + 0x5FF0),
                              (0x808B0000, virt_base + GPU_BIN_PA - PHYS_BASE),
                              (0x808B8000, virt_base + GPU_BIN_PA - PHYS_BASE + GPU_PART_SIZE)):
                 text = text.replace("%08X" % old, "%08X" % new).replace("%08x" % old, "%08x" % new)

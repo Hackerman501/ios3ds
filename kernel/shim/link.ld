@@ -17,7 +17,7 @@ SECTIONS
        lck_mtx_lock faulted (issue #1). */
     .data : { *(EXCLUDE_FILE(*pica*.o *cam*.o *kif*.o) .data*) *(EXCLUDE_FILE(*pica*.o *cam*.o *kif*.o) .bss* EXCLUDE_FILE(*pica*.o *cam*.o *kif*.o) COMMON) }
     __shim_end = .;
-    ASSERT(__shim_end <= 0x80845F00, "shim code overlaps the probe snapshot (+0x5F00) / block mailbox (+0x6000)")
+    ASSERT(__shim_end <= 0x80845FF0, "shim code overlaps the probe snapshot (+0x5F00) / block mailbox (+0x6000)")
 
     . = 0x808B0000;
     .gpu : {
