@@ -127,7 +127,7 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
                   "-DIOS3DS_GPU_PART_VA=0x%08x" % (virt_base + (GPU_BIN_PA - PHYS_BASE)),
                   "-DIOS3DS_GM_BLOB_VA=0x%08x" % (virt_base + (GPU_BIN_PA + GPU_PART_SIZE - PHYS_BASE))]
     srcs = [os.path.join(sd, "entry.S"), os.path.join(sd, "blk.c"), os.path.join(sd, "gpu_glue.c"),
-            os.path.join(sd, "quiet.c"),        # IOKit quiet at boot (docs/boot-perf.md)
+            os.path.join(sd, "pica_quiet.c"),    # IOKit quiet at boot (docs/boot-perf.md) - GPU part
             os.path.join(ROOT, "tools", "ios3ds-input", "shim", "input.c"),
             os.path.join(ROOT, "tools", "ios3ds-wifi", "shim", "net.c"),
             os.path.join(ROOT, "tools", "ios3ds-mcu", "shim", "mcu.c")]
