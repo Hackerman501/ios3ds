@@ -34,7 +34,8 @@ jobs:
       - name: Host tools (python3, a host cc for the PICA mirror command lists)
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends python3 gcc libc6-dev make git ca-certificates >/dev/null
+          apt-get install -y -qq --no-install-recommends python3 gcc libc6-dev make git ca-certificates \
+            llvm-objdump python3-cryptography >/dev/null
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
