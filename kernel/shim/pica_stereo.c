@@ -20,10 +20,9 @@
 
 /* GX block base VA (entry.S: PDC_VA = PA 0x10400000 -> VA 0xBFE00000).
    mkboot.py patches the raw 0xBFE00000 literal in gpu3d.bin to 0xBFE00400
-   (PDC0) for stereo3d=1. Keep the literal as a data variable so it appears
-   in the binary; GX_BASE points to it so the compiler can't fold base+offset.
-   The pointer is volatile to defeat constant propagation through the indirection. */
-static const uint32_t gx_base_literal = 0xBFE00000u;
+   (PDC0) for stereo3d=1. Emit the literal explicitly in the .gpu section so
+   it appears in the binary for patching; the compiler cannot fold it away. */
+static const uint32_t gx_base_literal __attribute__((used, section(".gpu"))) = 0xBFE00000u;
 static volatile uint32_t * volatile GX_BASE = (volatile uint32_t *)&gx_base_literal;
 
 /* PDC0 sits at +0x400 in the GX block (entry.S PDC0). The default gpu.bin
