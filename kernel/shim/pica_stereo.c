@@ -64,6 +64,7 @@ static void st_cache(volatile uint32_t *p, int clean)
 void shim_stereo_poll(void)
 {
     volatile gmbox_t *gm = (volatile gmbox_t *)(SHIM_VA + SHIM_GM_OFF);
+    (void)ST_GX_VA;  // force GX_VA literal to appear for gpu3d.bin patching (mkboot.py)
 
     if (gm->magic != GM_MAGIC || !gm->gpu_enable)
         return;
