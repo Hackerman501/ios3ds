@@ -106,6 +106,8 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
              "-fno-tree-loop-distribute-patterns", "-nostdlib", "-Wall", "-Wextra",
              # iOS' ABI lets callees clobber r9; keep our C code off it so calls into the kernel are safe
              "-ffixed-r9",
+             # Reduce code size: disable unwind tables (CI's newer gcc emits more metadata)
+             "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
              "-I" + os.path.join(ROOT, "boot", "common"),
              "-I" + sd,
              "-I" + os.path.join(ROOT, "tools", "ios3ds-pica", "include")]
