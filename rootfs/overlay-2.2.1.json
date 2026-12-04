@@ -1,0 +1,175 @@
+{
+ "_comment": "iOS 2.2.1 (5H11a) overlay on rootfs/recipe.json. Applied by scripts/versions.py into build/fw-2.2.1/recipe.json; the 4.2.1 recipe is never changed. 2.x has no dyld shared cache (frameworks are individual dylibs) and no MBXGLEngine/Substrate, so all cache patches, interposers and TLSFix are left out; Cydia comes from the 2.x package set rootfs/cydia-2.x.json (Cydia 1.0.3222). The liblockdown patches + ldid re-sign were removed after a control run showed the re-sign alone stops dyld after CoreSurface; the stock signed dylib lets it load the full framework set (re-log 115). Activation remains an open item.",
+ "cydia": "rootfs/cydia-2.x.json",
+ "tlsfix": false,
+ "music_wav_test": true,
+ "trust_store": null,
+ "music_legacy_db": true,
+ "write": {
+  "_replace": true,
+  "/etc/fstab": "/dev/md0 / hfs rw 0 0\n",
+  "/etc/syslog.conf": "*.*\t/var/log/syslog\n",
+  "/var/log/syslog": "",
+  "/private/var/mobile/Library/Preferences/com.apple.springboard.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>SBLastSystemVersion</key>\n\t<string>5H11a</string>\n\t<key>SBDisableAutoDim</key>\n\t<true/>\n\t<key>SBDontLockAfterCrash</key>\n\t<true/>\n\t<key>SBDidShowReorderText</key>\n\t<true/>\n\t<key>SBDisableMailAutoLaunch</key>\n\t<true/>\n\t<key>SBNoWatchdogs</key>\n\t<true/>\n</dict>\n</plist>\n",
+  "/private/var/preferences/SystemConfiguration/preferences.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>CurrentSet</key>\n\t<string>/Sets/A6D2E0C1-2A21-4B1E-8C4F-1D5E00000221</string>\n\t<key>NetworkServices</key>\n\t<dict>\n\t\t<key>10D3D5A0-2A21-4E15-9E2D-1D5E00000221</key>\n\t\t<dict>\n\t\t\t<key>DNS</key>\n\t\t\t<dict/>\n\t\t\t<key>IPv4</key>\n\t\t\t<dict>\n\t\t\t\t<key>ConfigMethod</key>\n\t\t\t\t<string>DHCP</string>\n\t\t\t</dict>\n\t\t\t<key>Interface</key>\n\t\t\t<dict>\n\t\t\t\t<key>DeviceName</key>\n\t\t\t\t<string>en0</string>\n\t\t\t\t<key>Hardware</key>\n\t\t\t\t<string>AirPort</string>\n\t\t\t\t<key>Type</key>\n\t\t\t\t<string>Ethernet</string>\n\t\t\t\t<key>UserDefinedName</key>\n\t\t\t\t<string>Wi-Fi</string>\n\t\t\t</dict>\n\t\t\t<key>Proxies</key>\n\t\t\t<dict/>\n\t\t\t<key>UserDefinedName</key>\n\t\t\t<string>Wi-Fi</string>\n\t\t</dict>\n\t</dict>\n\t<key>Sets</key>\n\t<dict>\n\t\t<key>A6D2E0C1-2A21-4B1E-8C4F-1D5E00000221</key>\n\t\t<dict>\n\t\t\t<key>Network</key>\n\t\t\t<dict>\n\t\t\t\t<key>Global</key>\n\t\t\t\t<dict>\n\t\t\t\t\t<key>IPv4</key>\n\t\t\t\t\t<dict>\n\t\t\t\t\t\t<key>ServiceOrder</key>\n\t\t\t\t\t\t<array>\n\t\t\t\t\t\t\t<string>10D3D5A0-2A21-4E15-9E2D-1D5E00000221</string>\n\t\t\t\t\t\t</array>\n\t\t\t\t\t</dict>\n\t\t\t\t</dict>\n\t\t\t\t<key>Service</key>\n\t\t\t\t<dict>\n\t\t\t\t\t<key>10D3D5A0-2A21-4E15-9E2D-1D5E00000221</key>\n\t\t\t\t\t<dict>\n\t\t\t\t\t\t<key>__LINK__</key>\n\t\t\t\t\t\t<string>/NetworkServices/10D3D5A0-2A21-4E15-9E2D-1D5E00000221</string>\n\t\t\t\t\t</dict>\n\t\t\t\t</dict>\n\t\t\t</dict>\n\t\t\t<key>UserDefinedName</key>\n\t\t\t<string>Automatic</string>\n\t\t</dict>\n\t</dict>\n</dict>\n</plist>\n"
+ },
+ "remove": [
+  "/System/Library/Caches/com.apple.kernelcaches/kernelcache.s5l8720x"
+ ],
+ "mkdirs": [
+  "/private/var/mobile/Library/Logs",
+  "/private/var/mobile/Library/Logs/CrashReporter",
+  "/private/var/preferences/SystemConfiguration"
+ ],
+ "_activation": "SpringBoard's liblockdown calls end in /var/run/lockdown/localcomm, which does not exist without lockdownd. The stock /usr/lib/liblockdown.dylib is byte-patched in place (connect/checkin/copy_value/copy_identity/disconnect/set/remove stubs and an offline ActivationState table) and keeps its stock signature blob: re-signing it stalls 2.x dyld (re-log 116), and the 2.2.1 kernel patch cs-invalid-page-allow accepts the patched pages instead (re-log 128).",
+ "symlink": {
+  "_replace": true
+ },
+ "plist_set": {
+  "_replace": true,
+  "/System/Library/LaunchDaemons/com.apple.SpringBoard.plist": {
+   "StandardErrorPath": "/dev/console",
+   "StandardOutPath": "/dev/console",
+   "EnvironmentVariables": {
+    "DYLD_PRINT_LIBRARIES": "1",
+    "CA_ENABLE_MBX2D": "0",
+    "LK_ENABLE_MBX2D": "0",
+    "CA_ENABLE_OGL": "0",
+    "LK_ENABLE_OGL": "0",
+    "MBX2D_PAGE_FLIP": "0",
+    "DYLD_INSERT_LIBRARIES": "/usr/lib/ios3ds-a80211.dylib"
+   }
+  }
+ },
+ "plist_merge": {
+  "_replace": true,
+  "/System/Library/LaunchDaemons/com.apple.configd.plist": {
+   "EnvironmentVariables": {
+    "DYLD_INSERT_LIBRARIES": "/usr/lib/ios3ds-a80211.dylib"
+   }
+  }
+ },
+ "add": {
+  "_replace": true,
+  "build/rootfs-add/ios2/ios3ds-input": "/usr/libexec/ios3ds-input",
+  "tools/ios3ds-input/daemon/com.ios3ds.input.plist": "/System/Library/LaunchDaemons/com.ios3ds.input.plist",
+  "build/rootfs-add/ios2/ios3ds-mcud": "/usr/libexec/ios3ds-mcud",
+  "tools/ios3ds-mcu/daemon/com.ios3ds.mcud.plist": "/System/Library/LaunchDaemons/com.ios3ds.mcud.plist",
+  "build/rootfs-add/ios2/ios3ds-tone": "/usr/libexec/ios3ds-tone",
+  "build/rootfs-add/ios2/ios3ds-applog.dylib": "/usr/lib/ios3ds-applog.dylib",
+  "build/rootfs-add/ios2/ios3ds-diag": "/usr/libexec/ios3ds-diag",
+  "build/rootfs-add/ios2/ios3ds-hwtest": "/usr/libexec/ios3ds-hwtest",
+  "tools/ios3ds-diag/com.ios3ds.hwtest.plist": "/System/Library/LaunchDaemons/com.ios3ds.hwtest.plist",
+  "build/rootfs-add/ios2/ios3ds-gps": "/usr/bin/ios3ds-gps",
+  "build/rootfs-add/ios2/ios3ds-gpstest": "/usr/libexec/ios3ds-gpstest",
+  "tools/ios3ds-gps/com.ios3ds.gpstest.plist": "/System/Library/LaunchDaemons/com.ios3ds.gpstest.plist",
+  "build/rootfs-add/ios2/ios3ds-wifid": "/usr/libexec/ios3ds-wifid",
+  "build/rootfs-add/ios2/ios3ds-nettest": "/usr/libexec/ios3ds-nettest",
+  "build/rootfs-add/ios2/ios3ds-a80211.dylib": "/usr/lib/ios3ds-a80211.dylib",
+  "tools/ios3ds-wifi/daemon/com.ios3ds.wifi.plist": "/System/Library/LaunchDaemons/com.ios3ds.wifi.plist"
+ },
+ "chmod": {
+  "_replace": true,
+  "/usr/libexec/ios3ds-input": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.input.plist": "0644",
+  "/usr/libexec/ios3ds-mcud": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.mcud.plist": "0644",
+  "/usr/libexec/ios3ds-tone": "0755",
+  "/usr/lib/ios3ds-applog.dylib": "0755",
+  "/usr/libexec/ios3ds-diag": "0755",
+  "/usr/libexec/ios3ds-hwtest": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.hwtest.plist": "0644",
+  "/usr/bin/ios3ds-gps": "0755",
+  "/usr/libexec/ios3ds-gpstest": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.gpstest.plist": "0644",
+  "/usr/libexec/ios3ds-wifid": "0755",
+  "/usr/libexec/ios3ds-nettest": "0755",
+  "/usr/lib/ios3ds-a80211.dylib": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.wifi.plist": "0644"
+ },
+ "cydia_plist_write": {
+  "_replace": true
+ },
+ "file_patches": [],
+ "disable_daemons": [],
+ "_todo": "Darwin 9 lacks IOSurface, CoreMotion and Celestial's 4.x API: our 4.2.1 GPU/gyro/camera userland binaries cannot simply be copied here. The activation interposer above is the only 4.2.1-derived tool installed on 2.2.1; input/MCU/Wi-Fi tools are still not installed (docs/multi-version.md \u00a76.5).",
+ "extra_file_patches": [
+  {
+   "path": "/usr/lib/liblockdown.dylib",
+   "offset": "0x2ea8",
+   "orig": "70009fe5f0402de9",
+   "new": "0100a0e31eff2fe1",
+   "why": "5H11a liblockdown: lockdown_connect -> 1 (fake handle) because __local_connect() to /var/run/lockdown/localcomm fails without lockdownd.",
+   "mode": "0755"
+  },
+  {
+   "path": "/usr/lib/liblockdown.dylib",
+   "offset": "0x2c20",
+   "orig": "90402de904708de204d04de204308de200c0a0e304c023e5000090e56afcffeb0040a0e100009de5000050e3",
+   "new": "20c09fe508309ce4000053e30300000a020053e1faffff1a04001ce51eff2fe10000a0e31eff2fe144158930",
+   "why": "5H11a liblockdown: ARM stub for lockdown_copy_value; walks the key/value table at VA 0x30891544 (patch @0x544) comparing the requested key CFStringRef (r2) by pointer and returns the value, else NULL. Verified 44-byte original body replaced. The first instruction is ldr ip,[pc,#0x20] (the table literal at +0x28); the re-log 114 bytes had #0x14, which loads the 'bx lr' word as the table pointer and faulted every caller at 0x30893c24 (far 0xe12fff1e, re-log 128).",
+   "mode": "0755"
+  },
+  {
+   "path": "/usr/lib/liblockdown.dylib",
+   "offset": "0x544",
+   "orig": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "new": "481e893858158930481c89382475233800000000a07d2338c80700006815893009000000416374697661746564000000",
+   "why": "Offline activation table in a verified zero gap of liblockdown __TEXT (VA 0x30891544): ActivationState -> inline CFString 'Activated' (isa __CFConstantStringClassReference 0x38237da0), BrickState -> __kCFBooleanFalse 0x38237524 (the object; re-log 114 stored 0x38241c48, the kCFBooleanFalse *variable*, and objc_msgSend crashed on it, re-log 128). Addresses from 5H11a CoreFoundation's symtab; 2.x dylibs are prebound, never slid. Other keys return NULL as on 4.x.",
+   "mode": "0755"
+  },
+  {
+   "path": "/usr/lib/liblockdown.dylib",
+   "offset": "0x2be4",
+   "orig": "90402de904708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "5H11a lockdown_disconnect -> 0. SpringBoard imports it and passes the fake handle from lockdown_connect (symbol VA 0x30893be4 from liblockdown's own symtab); without this stub it faults on a fake handle.",
+   "mode": "0755"
+  },
+  {
+   "path": "/usr/lib/liblockdown.dylib",
+   "offset": "0x30a8",
+   "orig": "90402de904708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "5H11a lockdown_remove_value -> 0 (symbol VA 0x308940a8; same reason as disconnect).",
+   "mode": "0755"
+  },
+  {
+   "path": "/usr/lib/liblockdown.dylib",
+   "offset": "0x30f4",
+   "orig": "90402de904708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "5H11a lockdown_set_value -> 0 (symbol VA 0x308940f4; same reason as disconnect). All three original byte sequences were verified in this dylib; The dylib keeps its stock signature blob; the 2.2.1 kernel patch cs-invalid-page-allow lets the patched pages load (re-log 128).",
+   "mode": "0755"
+  },
+  {
+   "path": "/usr/lib/liblockdown.dylib",
+   "offset": "0x3144",
+   "orig": "f0402de9006051e2",
+   "new": "0000a0e31eff2fe1",
+   "why": "5H11a lockdown_checkin -> 0 (ARM: mov r0,#0; bx lr; symbol VA 0x30894144 from the dylib symtab). No lockdownd to check in with; 7E18 stubs the same function.",
+   "mode": "0755"
+  },
+  {
+   "path": "/usr/lib/liblockdown.dylib",
+   "offset": "0x2c60",
+   "orig": "f0402de90c708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "5H11a lockdown_copy_identity -> NULL (ARM; symbol VA 0x30893c60). No pairing identity offline; 7E18 stubs the same function.",
+   "mode": "0755"
+  }
+ ],
+ "_cydia_pseudo": "Cydia 1.0.3222-73 + APT 0.7 / dpkg (rootfs/cydia-2.x.json), every Mach-O checked against 5H11a for LC_DYLD_INFO and unresolved imports. Virtual firmware packages carry this firmware's versions",
+ "cydia_pseudo": {
+  "firmware": "2.2.1",
+  "cy+os.ios": "2.2.1",
+  "cy+kernel.darwin": "9.4.1",
+  "cy+lib.corefoundation": "478.29"
+ },
+ "_gps": "Fake GPS (docs/location.md): 2.x builds of ios3ds-applog.dylib, ios3ds-gps, ios3ds-gpstest and ios3ds-diag are installed. CoreLocation hooks work in a process that loads applog; the stock Maps and MobileSafari executables get an LC_LOAD_DYLIB for it (below), because 2.x has no SBGuardMallocAlways and a launchd-wide DYLD_INSERT_LIBRARIES hangs the boot (re-log 139).",
+ "inject_dylibs": {
+  "/Applications/Maps.app/Maps": "/usr/lib/ios3ds-applog.dylib",
+  "/Applications/MobileSafari.app/MobileSafari": "/usr/lib/ios3ds-applog.dylib"
+ },
+ "_wifi": "Wi-Fi (re-log 144): en0 is the shim's own Darwin 9 ifnet (kern.ios3ds_eth, tools/ios3ds-wifi/shim/kif_eth.c) because 5H11a has no IOUserEthernet. It is not an IOKit object, so configd would not create a network service for it: the preferences.plist above holds one Wi-Fi service on en0 with DHCP. configd gets the 2.x a80211 bridge. SpringBoard (and the apps it starts, i.e. Settings' AirPortSettings) also get it: on 2.x they call Apple80211 in-process."
+}

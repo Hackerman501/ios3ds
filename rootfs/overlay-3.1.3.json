@@ -1,0 +1,224 @@
+{
+ "_comment": "iOS 3.1.3 (7E18) overlay on rootfs/recipe.json. Applied by scripts/versions.py into build/fw-3.1.3/recipe.json; the 4.2.1 recipe is never changed. The 3.1 dyld shared cache exists but every 8C148 file patch points at code that moved, so none is applied until it is relocated by symbol (docs/multi-version.md). Our userland binaries are built against 4.2.1's exported symbols and are not installed yet; Cydia/TLSFix packages are 4.2.1-only. The liblockdown body/table below are the 7E18 equivalents of the 8C148 activation patches (symbol-relocated from 4.2.1), so 3.1.3 has offline activation answers without a dyld-cache override. SpringBoard stdout/stderr go to the console for bring-up diagnostics (no 3.x applog tool is installed).",
+ "cydia": "rootfs/cydia.json",
+ "tlsfix": false,
+ "music_wav_test": true,
+ "trust_store": null,
+ "write": {
+  "_replace": true,
+  "/etc/fstab": "/dev/md0 / hfs rw 0 0\n",
+  "/etc/syslog.conf": "*.*\t/var/log/syslog\n",
+  "/var/log/syslog": "",
+  "/private/var/mobile/Library/Preferences/com.apple.springboard.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>SBLastSystemVersion</key>\n\t<string>7E18</string>\n\t<key>SBDisableAutoDim</key>\n\t<true/>\n\t<key>SBDontLockAfterCrash</key>\n\t<true/>\n\t<key>SBDidShowReorderText</key>\n\t<true/>\n\t<key>SBDisableMailAutoLaunch</key>\n\t<true/>\n\t<key>SBNoWatchdogs</key>\n\t<true/>\n</dict>\n</plist>\n"
+ },
+ "remove": [
+  "/System/Library/Caches/com.apple.datadetectorscore.cache.full.system"
+ ],
+ "mkdirs": [
+  "/private/var/mobile/Library/Logs",
+  "/private/var/mobile/Library/Logs/CrashReporter"
+ ],
+ "symlink": {
+  "_replace": true
+ },
+ "plist_set": {
+  "_replace": true,
+  "/System/Library/LaunchDaemons/com.apple.SpringBoard.plist": {
+   "StandardErrorPath": "/dev/console",
+   "StandardOutPath": "/dev/console",
+   "EnvironmentVariables": {
+    "DYLD_PRINT_LIBRARIES": "1",
+    "CA_ENABLE_OGL": "0",
+    "LK_ENABLE_OGL": "0",
+    "MBX2D_PAGE_FLIP": "0",
+    "CA_ENABLE_MBX2D": "0",
+    "LK_ENABLE_MBX2D": "0",
+    "IOS3DS_CA": "1",
+    "IOS3DS_GL_TRACE": "1"
+   }
+  }
+ },
+ "plist_merge": {
+  "_replace": true,
+  "/System/Library/LaunchDaemons/com.apple.configd.plist": {
+   "EnvironmentVariables": {
+    "DYLD_INSERT_LIBRARIES": "/usr/lib/ios3ds-a80211.dylib"
+   }
+  }
+ },
+ "add": {
+  "_replace": true,
+  "build/rootfs-add/ios3/MBXGLEngine": "/System/Library/Frameworks/OpenGLES.framework/MBXGLEngine.bundle/MBXGLEngine",
+  "build/rootfs-add/ios3/ios3ds-input": "/usr/libexec/ios3ds-input",
+  "tools/ios3ds-input/daemon/com.ios3ds.input.plist": "/System/Library/LaunchDaemons/com.ios3ds.input.plist",
+  "build/rootfs-add/ios3/ios3ds-mcud": "/usr/libexec/ios3ds-mcud",
+  "build/rootfs-add/usr/libexec/ios3ds-wifid": "/usr/libexec/ios3ds-wifid",
+  "build/rootfs-add/usr/libexec/ios3ds-nettest": "/usr/libexec/ios3ds-nettest",
+  "build/rootfs-add/usr/lib/ios3ds-a80211.dylib": "/usr/lib/ios3ds-a80211.dylib",
+  "tools/ios3ds-wifi/daemon/com.ios3ds.wifi.plist": "/System/Library/LaunchDaemons/com.ios3ds.wifi.plist",
+  "build/rootfs-add/usr/libexec/ios3ds-diag": "/usr/libexec/ios3ds-diag",
+  "tools/ios3ds-diag/com.ios3ds.urltest.plist": "/System/Library/LaunchDaemons/com.ios3ds.urltest.plist",
+  "build/rootfs-add/usr/libexec/ios3ds-hwtest": "/usr/libexec/ios3ds-hwtest",
+  "tools/ios3ds-diag/com.ios3ds.hwtest.plist": "/System/Library/LaunchDaemons/com.ios3ds.hwtest.plist",
+  "tools/ios3ds-mcu/daemon/com.ios3ds.mcud.plist": "/System/Library/LaunchDaemons/com.ios3ds.mcud.plist",
+  "build/rootfs-add/ios3/ios3ds-tone": "/usr/libexec/ios3ds-tone",
+  "build/rootfs-add/usr/lib/ios3ds-applog.dylib": "/usr/lib/ios3ds-applog.dylib",
+  "build/rootfs-add/usr/libexec/ios3ds-diag": "/usr/libexec/ios3ds-diag",
+  "build/rootfs-add/usr/bin/ios3ds-gps": "/usr/bin/ios3ds-gps",
+  "build/rootfs-add/usr/libexec/ios3ds-gpstest": "/usr/libexec/ios3ds-gpstest",
+  "tools/ios3ds-gps/com.ios3ds.gpstest.plist": "/System/Library/LaunchDaemons/com.ios3ds.gpstest.plist"
+ },
+ "chmod": {
+  "_replace": true,
+  "/System/Library/Frameworks/OpenGLES.framework/MBXGLEngine.bundle/MBXGLEngine": "0755",
+  "/usr/libexec/ios3ds-input": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.input.plist": "0644",
+  "/usr/libexec/ios3ds-mcud": "0755",
+  "/usr/libexec/ios3ds-wifid": "0755",
+  "/usr/libexec/ios3ds-nettest": "0755",
+  "/usr/lib/ios3ds-a80211.dylib": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.wifi.plist": "0644",
+  "/usr/libexec/ios3ds-diag": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.urltest.plist": "0644",
+  "/usr/libexec/ios3ds-hwtest": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.hwtest.plist": "0644",
+  "/System/Library/LaunchDaemons/com.ios3ds.mcud.plist": "0644",
+  "/usr/libexec/ios3ds-tone": "0755",
+  "/usr/lib/ios3ds-applog.dylib": "0755",
+  "/usr/libexec/ios3ds-diag": "0755",
+  "/usr/bin/ios3ds-gps": "0755",
+  "/usr/libexec/ios3ds-gpstest": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.gpstest.plist": "0644"
+ },
+ "cydia_plist_write": {
+  "_replace": true
+ },
+ "file_patches": [],
+ "disable_daemons": ["com.apple.wifiFirmwareLoader.plist"],
+ "_todo": "Relocate 8C148 dyld-cache patches by image symbol for 7E18 (liblockdown activation, MBX2D strings), then build a version-tagged userland subset: 3.x has IOSurface/CoreMotion selectors that moved, but it does have a dyld cache and enable-dylibs-to-override-cache.",
+ "extra_file_patches": [
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x176a008",
+   "orig": "90402de904708de204d04de204308de200c0a0e304c023e5000090e5dffbffeb0040a0e100009de5000050e3",
+   "new": "20c09fe508309ce4000053e30000a0031eff2f01003093e5020053e1f8ffff1a04001ce51eff2fe100767631",
+   "why": "7E18 liblockdown: relocate 8C148's lockdown_copy_value stub to VA 0x3176a008 (cache offset 0x176a008). Its body is the same except one branch displacement; the verified original bytes are from this cache. The stub looks up the activation key in the table at 0x31767600 and returns the constant value, so SpringBoard can see ActivationState without lockdownd.",
+   "mode": "0644"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x1767600",
+   "orig": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "new": "48d2233844767631e4d2233880a9523838d223385476763144d22338547676315cd223386476763154d223387476763150d223388476763130d22338947676310000000008aa5238c8070000c47676310900000008aa5238c8070000ce7676310400000008aa5238c8070000d37676310700000008aa5238c8070000db7676310500000008aa5238c8070000e17676310400000008aa5238c8070000e67676310500000000000000000000000000000000000000000000000000000000000000000000004163746976617465640069506f640069506f64322c3100332e312e330037453138004e373241500000000000",
+   "why": "7E18 lockdown_copy_value key/value table in a verified zero gap of liblockdown's __TEXT (VA 0x31767600). Eight 7E18 kLockdown*Key variables map to inline __CFString objects (isa ___CFStringClass 0x3852aa08, flags 0x7c8) for Activated/iPod/iPod2,1/3.1.3/7E18/N72AP and kCFBooleanFalse 0x38521ff8. Same layout as the 8C148/8B117 tables.",
+   "mode": "0644"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x176a358",
+   "orig": "f0402de90c708de2",
+   "new": "0100a0e31eff2fe1",
+   "why": "7E18 lockdown_connect -> fake handle 1 (ARM: mov r0,#1; bx lr). With no lockdownd on the 3DS, __local_connect() returns -1 and this function returned NULL, so SpringBoard stopped before calling lockdown_copy_value; lockdown_copy_value/set/remove/disconnect are stubbed and never dereference the handle. The function is ARM code (even symbol 0x3176a358, push at +0): the earlier Thumb bytes 20014770 decoded as ARM subvc r0,r7,r0,lsr #2 and fell into the body with its push skipped (re-log 125).",
+   "mode": "0644"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x176a3dc",
+   "orig": "f0402de90c708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "7E18 lockdown_checkin -> 0 (ARM: mov r0,#0; bx lr; no lockdownd session to check in with; 8C148 stubs lockdown_activate the same way). Earlier Thumb bytes were wrong for this ARM function (re-log 125).",
+   "mode": "0644"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x1769eb0",
+   "orig": "f0402de90c708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "7E18 lockdown_copy_identity -> NULL (ARM: mov r0,#0; bx lr; iTunes pairing cert/device key: not available offline). Earlier Thumb bytes were wrong for this ARM function (re-log 125).",
+   "mode": "0644"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x176a1c4",
+   "orig": "90402de904708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "7E18 lockdown_remove_value -> 0 (no lockdownd). SpringBoard imports it and passes the fake handle from lockdown_connect; without this stub it dereferences an invalid handle and exits during activation. Located by the 8-byte context around 8C148's 0x684bb48 function and verified against this cache.",
+   "mode": "0644"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x176a210",
+   "orig": "90402de904708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "7E18 lockdown_set_value -> 0 (same reason/location method as lockdown_remove_value; 8C148 0x684bb94).",
+   "mode": "0644"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x176a260",
+   "orig": "90402de904708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "7E18 lockdown_disconnect -> 0 (SpringBoard calls it on the fake handle; without the stub it faults. 8C148 0x684bbe4, same 8-byte context and original bytes verified).",
+   "mode": "0644"
+  },
+  {
+   "path": "/System/Library/CoreServices/SpringBoard.app/SpringBoard",
+   "offset": "0x95760",
+   "orig": "f0b503af",
+   "new": "00207047",
+   "why": "7E18 -[SBTetherController isTethered] -> NO. The stock method calls IOServiceMatching(\"AppleTetheredDevice\") via _demoCardConnection; on the 3DS there is no such service, and the affirmative branch keeps SpringBoard on the boot LCD path. Returning 0 makes UIKit call +[CAWindowServer server] (GDB: 0 hits before, 3 after) and IOMobileFramebufferOpen. Thumb IMP 0x96761, file offset 0x95760; original prologue push {r4,r5,r6,r7,lr} verified in the extracted executable (re-log 120).",
+   "mode": "0755"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x1bde74c",
+   "orig": "d04095e5",
+   "new": "0240a0e3",
+   "why": "7E18 QuartzCore CA::WindowServer::M2Display::new_server: replace ldr r4,[r5,#0xd0] (display kind from the M2CLCD display) with mov r4,#2, forcing the EAGLServer path. On the 3DS the kind is neither 1 (MBXServer) nor 2 (EAGLServer), so new_server fell through to the plain Server constructor and no render server/display context was created. With this patch GDB hits EAGLServer::EAGLServer (0x31bda5a0) and CAWindowServer::Server::Server (0x31bdf010); verified original bytes at cache VA 0x31bde74c (re-log 120). 4.x caches and overlays are untouched.",
+   "mode": "0644"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x1bde788",
+   "orig": "0430a0e1",
+   "new": "0130a0e3",
+   "why": "7E18 QuartzCore M2Display::new_server: the EAGLServer constructor's API argument mov r3,r4 (the display kind, 2) -> mov r3,#1. EAGLServer::renderer() passes it to CAEAGLContextCreate -> [EAGLContext initWithAPI:2], and 7E18's -[EAGLSharegroup initWithAPI:require_acceleration:] only tries the MBX engine bundle (ours) for API 1 (cmp r8,#1 at 0x32f80bd0), so every frame got a NULL renderer and CA composited in software. CA's OGL renderer is GLESContext (ES1) only. With API 1 the render server gets an ES1 context on the PICA200 engine (re-log 135).",
+   "mode": "0644"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x2f91bb8",
+   "orig": "4170706c654d4258446576696365",
+   "new": "494f5265736f7572636573000000",
+   "why": "7E18 OpenGLES: the engine-bundle match string AppleMBXDevice -> IOResources, so OpenGLES loads MBXGLEngine.bundle (our PICA200 engine, built with -DGL_IOS3 for 7E18's 822-slot dispatch table) on the 3DS, which has no MBX GPU. Same change as 8C148's; verified original bytes in this cache (re-log 125).",
+   "mode": "0644"
+  },
+  {
+   "path": "/Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin/VirtualAudio",
+   "offset": "0xfa800",
+   "orig": "4e3732004e383200",
+   "new": "583732004e373200",
+   "why": "7E18 VirtualAudio (mediaserverd's routing plug-in) picks its routing by matching hw.model against the product table at 0xfa7f4 (M68 N18 N45 N72 N82 N88). N72 has no built-in microphone, so iOS reported input available 0 and AudioQueueNewInput failed with 'nohw'. 3.1.3 has no N81 entry (the receiver-less model 4.2.1 borrows), so swap the N72 slot to 'X72' and the N82 (iPhone 3G) slot to 'N72': input comes from the codec's 'imic' data source (dt_audio.py ain2b-intmic) and the 3DS microphone (docs/audio.md section 7, re-log 130)"
+  },
+  {
+    "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+    "offset": "0x12a5844",
+    "orig": "f0402de90c708de2",
+    "new": "0100a0e31eff2fe1",
+    "why": "7E18 MusicLibrary AOU243378_2(MLSSqliteVFSFile*) -> 1 (ARM mov r0,#1; bx lr; \"allowed\"), skipping the signed .itdb.cbk path. MLSSqliteVFSOpen (VA 0x312a55a0, cache offset 0x12a55a0) is its only caller; on 8C148 the equivalent helper _AOU243378_7_1 is stubbed the same way (recipe.json, docs/audio.md section 10), so iTunes' signed .itdb.cbk checksum file is neither written nor checked. 7E18 has no _AOU243378_7_1: the helper here is AOU243378_2 at 0x312a5844, found by the MusicLibrary image's LC_SYMTAB in the dyld cache. Returning 0 instead made itdbprepserver write a 0-byte Library.itdb; returning 1 leaves a plain, unsigned library that itdbprepserver upgrades and Music.app lists (re-log 147).",
+    "mode": "0644"
+  }
+ ],
+ "_cydia_pseudo": "Cydia 1.1.30 + APT/dpkg (armv6, iOS >= 2.0) without TLSFix (a Substrate tweak; Substrate is loaded by ios3ds-applog, which old versions do not install). Virtual firmware packages carry this firmware's versions",
+ "cydia_pseudo": {
+  "firmware": "3.1.3",
+  "cy+os.ios": "3.1.3",
+  "cy+kernel.darwin": "10.0.0",
+  "cy+lib.corefoundation": "478.52"
+ },
+ "_gps": "Fake GPS (docs/location.md): ios3ds-applog.dylib, ios3ds-gps, ios3ds-gpstest and ios3ds-diag are installed. CoreLocation hooks work in a process that loads applog; the stock Maps and MobileSafari executables get an LC_LOAD_DYLIB for it (below), because 3.x/2.x have no SBGuardMallocAlways and a launchd-wide DYLD_INSERT_LIBRARIES hangs the boot. Verified in QEMU with a marker build of applog: Maps installs the GPS hooks (re-log 139).",
+ "inject_dylibs": {
+  "/Applications/Maps.app/Maps": "/usr/lib/ios3ds-applog.dylib",
+  "/Applications/MobileSafari.app/MobileSafari": "/usr/lib/ios3ds-applog.dylib"
+ }
+}

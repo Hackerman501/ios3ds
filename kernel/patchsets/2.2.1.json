@@ -1,0 +1,138 @@
+[
+ {
+  "name": "ppmr-read",
+  "orig": "923f1fee",
+  "new": "0030a0e3",
+  "why": "MRC c15,c2,4 (ARM1176 peripheral port remap) does not exist on ARM11 MPCore -> mov r3,#0",
+  "find": {}
+ },
+ {
+  "name": "ppmr-write",
+  "orig": "920f0fee",
+  "new": "0000a0e1",
+  "why": "MCR c15,c2,4 in the vector-page reset path -> nop",
+  "find": {}
+ },
+ {
+  "name": "uart-tx-data",
+  "orig": "0c309fe57000efe6",
+  "new": "04f01fe5@shim+0x0@",
+  "why": "S5L UART transmit: ldr pc,=shim_putc (log ring read by the ARM9)",
+  "find": {}
+ },
+ {
+  "name": "uart-rx-data",
+  "orig": "08309fe5003093e5",
+  "new": "0000a0e31eff2fe1",
+  "why": "S5L UART receive: mov r0,#0; bx lr",
+  "find": {}
+ },
+ {
+  "name": "rtc-wait-0s",
+  "orig": "1e23",
+  "new": "0023",
+  "why": "AppleARMPE::getGMTTimeOfDay waits 30 s for an RTC that doesn't exist yet (PMU/MCU driver TODO): timeout 0",
+  "find": {
+   "before": "b0b502af86b0154c",
+   "after": "002503930021134b"
+  }
+ },
+ {
+  "name": "iic-device-transfer",
+  "orig": "90b501af8ab0002a01d0002b2bd0",
+  "new": "c0467847c04604f01fe5@shim+0x24@",
+  "why": "AppleARMIICDevice transfer (vtable slot 0x35c: op, sub-address, data) -> shim_iic_transfer: a register file per I2C device instead of a bus that does not exist (Thumb: nop; bx pc; nop; ARM: ldr pc,[pc,#-4]; .word)",
+  "find": {}
+ },
+ {
+  "name": "i2s-start-no-lrck-sync",
+  "va": "0xc0612b9c",
+  "orig": "0130a0e38c3080e5",
+  "new": "0330a0e38c3080e5",
+  "why": "AppleS5L8900XI2SController DMA start (5H11a 0xc0612b60, state at +0x8c): start in state 3 (synced) instead of 1 so it does not wait for GPIO 44 edges (see 4.2.1 0x8066d490). Needs the shim's audio IRQ glue to enter this kernel's IRQ path (audio_glue.S, re-log 130)"
+ },
+ {
+  "name": "uart-init",
+  "orig": "b0402de9",
+  "new": "1eff2fe1",
+  "why": "5H11a S5L UART init: return at once (tx/rx go to the shim)",
+  "va": "0xc017b5d8"
+ },
+ {
+  "name": "uart-tx-ready",
+  "orig": "0c309fe5003093e5",
+  "new": "0400a0e31eff2fe1",
+  "why": "5H11a UART transmit-ready: always ready",
+  "va": "0xc017b684"
+ },
+ {
+  "name": "uart-rx-ready",
+  "orig": "0c309fe5003093e5",
+  "new": "0000a0e31eff2fe1",
+  "why": "5H11a UART receive-ready: never",
+  "va": "0xc017b6b4"
+ },
+ {
+  "name": "timer-get-abstime",
+  "orig": "78c093e580109ce5",
+  "new": "04f01fe5@shim+0x10@",
+  "why": "5H11a cpu_data timer hook: 64-bit timebase from the MPCore watchdog",
+  "va": "0xc0066750"
+ },
+ {
+  "name": "timer-get-decrementer",
+  "orig": "78c093e5b4009ce5",
+  "new": "04f01fe5@shim+0x14@",
+  "why": "5H11a timer hook: MPCore private timer counter",
+  "va": "0xc006677c"
+ },
+ {
+  "name": "timer-set-decrementer",
+  "orig": "640083e578c093e5",
+  "new": "04f01fe5@shim+0x18@",
+  "why": "5H11a timer hook: arm the MPCore private timer",
+  "va": "0xc0066790"
+ },
+ {
+  "name": "irq-entry",
+  "orig": "04e04ee200d04fe1",
+  "new": "04f01fe5@shim+0x1c@",
+  "why": "5H11a _fleh_irq: IRQ entry -> shim; continuation 0xc006540c",
+  "va": "0xc0065404"
+ },
+ {
+  "name": "mdevstrategy",
+  "orig": "f0b55646454660b4",
+  "new": "004b1847@shim+0x20@",
+  "why": "5H11a memdev strategy -> ARM9 block server",
+  "va": "0xc007056c"
+ },
+ {
+  "name": "commpage-gtod-off",
+  "orig": "65d0",
+  "new": "65e0",
+  "why": "5H11a commpage_set_timestamp: beq -> b",
+  "va": "0xc006978c"
+ },
+ {
+  "name": "cs-invalid-page-allow",
+  "orig": "b0b502af",
+  "new": "00207047",
+  "why": "5H11a cs_invalid_page (Thumb, called from vm_fault_enter at 0xc003c50e for a tainted page or an executable page without a validated hash) -> return 0 (movs r0,#0; bx lr). The page is mapped and the process is neither killed (CS_KILL) nor refused (CS_HARD), so byte-patched Apple dylibs keep their stock signature blob and still load (the blob itself stays valid; only the patched pages miss their hash). Re-log 116 showed that re-signing breaks dyld and that patched pages killed SpringBoard; this is the 2.x equivalent of the cs_enforcement_disable boot-arg, which xnu-1228 does not have.",
+  "va": "0xc01046f6"
+ },
+ {
+  "name": "s5l-perf-nowait",
+  "orig": "4832d6e5000053e3f6ffff1a",
+  "new": "0030a0e34832c6e50000a0e1",
+  "why": "AppleS5L8720XClockController: after starting a performance-state change it sleeps on its command gate until byte +0x248 is cleared by the change-done interrupt, which the fake clock/power page never raises (the 8C148 s5l-perf-nowait, +0x38c there). Every display sleep (Lock) lowers the performance state, so the CLCD power path blocked here and Home never turned the display back on (re-log 128/129). ldrb r3,[rX,#0x248]; cmp r3,#0; bne wait -> mov r3,#0; strb r3,[rX,#0x248]; nop",
+  "va": "0xc05e2b40"
+ },
+ {
+  "name": "audio-pm-msg-no-store",
+  "orig": "0000a0e30240a0e1040086e5",
+  "new": "0000a0e30240a0e10000a0e1",
+  "why": "AppleEmbeddedAudio's IOPMrootDomain interest handler (ARM, 0xc03efb08) stores 0 to messageArgument+4 (IOPowerStateChangeNotification.returnValue) for every message before it checks the type. publishFeature() (from IOPMrootDomain::batteryPublished, when an IOPMPowerSource registers) sends kIOPMMessageFeatureChange with the root domain itself as the argument, so the store zeroed IOPMrootDomain's retain count; the next registry iterator release freed it ('IOPMrootDomain: attached at free()', re-log 132; QEMU watchpoint on rootDomain+4). The senders of the sleep messages pre-zero returnValue, so the store is dropped (mov r4,r2 kept; str r0,[r6,#4] -> nop)",
+  "va": "0xc03efb28"
+ }
+]

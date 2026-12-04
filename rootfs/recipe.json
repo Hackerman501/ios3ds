@@ -1,0 +1,394 @@
+{
+ "_comment": "Changes applied to a copy of the user's 4.2.1 root filesystem by scripts/mkrootfs.py",
+ "write": {
+  "/etc/fstab": "/dev/md0 / hfs rw 0 0\n",
+  "/etc/syslog.conf": "*.*\t/var/log/syslog\n",
+  "/var/log/syslog": "",
+  "/private/var/mobile/Library/Preferences/com.apple.springboard.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>SBDisableAutoDim</key>\n\t<true/>\n\t<key>SBDontLockAfterCrash</key>\n\t<true/>\n\t<key>SBDidShowReorderText</key>\n\t<true/>\n\t<key>SBDisableMailAutoLaunch</key>\n\t<true/>\n\t<key>SBNoWatchdogs</key>\n\t<true/>\n\t<key>SBGuardMallocAlways</key>\n\t<true/>\n</dict>\n</plist>\n",
+  "/System/Library/Caches/com.apple.dyld/enable-dylibs-to-override-cache": ""
+ },
+ "mkdirs": [
+  "/private/var/mobile/Library/Logs",
+  "/private/var/mobile/Library/Logs/CrashReporter",
+  "/private/var/log/CrashReporter"
+ ],
+ "_crash_reports": "Stock 8C148 has none of the CrashReporter directories: ReportCrash silently drops every .crash/.plist, so an unexplained SpringBoard exit leaves no reason in the log or on the card (issue 1). /Library/Logs is a stock symlink to /private/var/log, so these are the real directories behind all three paths scripts/crashlogs.py reads.",
+ "_status_bar_image": "SpringBoard asks for Black_CARRIER_.png with an empty carrier name (no carrier bundle on the 3DS) and logs 'Could not find mapped image' on every boot. This 1x1 transparent PNG is our own, stops the warning and changes no pixels.",
+ "disable_daemons": [
+  "com.apple.BTServer.plist",
+  "com.apple.CommCenter.plist",
+  "com.apple.CommCenterMobileHelper.plist",
+  "com.apple.CommCenterRootHelper.plist",
+  "com.apple.wifiFirmwareLoader.plist",
+  "com.apple.MobileInternetSharing.plist",
+  "com.apple.racoon.plist",
+  "com.apple.apsd.plist",
+  "com.apple.apsd.tcpdump.en0.plist",
+  "com.apple.apsd.tcpdump.pdp_ip0.plist",
+  "com.apple.marco.tcpdump.en0.plist",
+  "com.apple.marcoagent.plist",
+  "com.apple.tcpdump.server.plist",
+  "com.apple.chud.chum.plist",
+  "com.apple.chud.pilotfish.plist",
+  "com.apple.iapd.plist",
+  "com.apple.accessoryd.plist",
+  "com.apple.usbptpd.plist",
+  "com.apple.wapic.plist",
+  "com.apple.locationd.plist",
+  "com.apple.managedconfiguration.profiled.plist",
+  "com.apple.itunesstored.plist",
+  "com.apple.dataaccess.dataaccessd.plist",
+  "com.apple.gamed.plist",
+  "com.apple.AOSNotification.plist",
+  "com.apple.mobile.keybagd.plist",
+  "com.apple.datamigrator.plist",
+  "com.apple.mobile.lockdown.plist"
+ ],
+ "grow_bytes": 1073741824,
+ "_cydia": "Cydia + APT/dpkg base system, downloaded at build time (scripts/cydia.py, docs/cydia.md); false = no Cydia",
+ "cydia": "rootfs/cydia.json",
+ "_tlsfix": "TLSFix 1.3 (MIT, github.com/ObscureMosquito/TLSFix, fork of nfzerox/TLSFix): Cydia Substrate tweak that runs iOS's TLS through OpenSSL 1.1.1 (TLS 1.2/1.3), verified against the trust store below; part of the Cydia set (rootfs/cydia.json, group tlsfix); false = leave it out",
+ "tlsfix": true,
+ "_cydia_plist_write": "plists written only when Cydia is in the image (scripts/mkrootfs.py, after the Cydia install). IconState.plist: the home screen layout SpringBoard writes on the first boot of a 4.2.1 iPod2,1 rootfs (read back from the image, Utilities folder included) with Cydia moved from page 2 to the first free slot of page 1; without this file SpringBoard puts Cydia alone on page 2 (re-log 77)",
+ "cydia_plist_write": {
+  "/private/var/mobile/Library/SpringBoard/IconState.plist": {
+   "buttonBar": [
+    "com.apple.mobileipod-AudioPlayer",
+    "com.apple.mobilemail",
+    "com.apple.mobilesafari",
+    "com.apple.mobileipod-VideoPlayer"
+   ],
+   "iconLists": [
+    [
+     "com.apple.gamecenter",
+     "com.apple.mobilecal",
+     "com.apple.mobileslideshow",
+     "com.apple.MobileAddressBook",
+     "com.apple.youtube",
+     "com.apple.stocks",
+     "com.apple.Maps",
+     "com.apple.weather",
+     "com.apple.mobilenotes",
+     {
+      "iconLists": [
+       [
+        "com.apple.mobiletimer",
+        "com.apple.calculator",
+        "com.apple.VoiceMemos"
+       ]
+      ],
+      "displayName": "Utilities",
+      "defaultDisplayName": "Utilities"
+     },
+     "com.apple.MobileStore",
+     "com.apple.AppStore",
+     "com.apple.Preferences",
+     "com.apple.camera",
+     "com.saurik.Cydia"
+    ]
+   ]
+  }
+ },
+ "_trust_store": "current root certificates (RSA roots of Mozilla's bundle) as user anchors in securityd's trust store, which every SecTrust evaluation (Safari, Cydia, NSURLConnection) consults; scripts/certs.py, docs/certificates.md",
+ "trust_store": {
+  "pem": "rootfs/certs/roots.pem",
+  "path": "/private/var/Keychains/TrustStore.sqlite3",
+  "_profile": "RSA + EC roots (roots-ec.pem) as a configuration profile's CA payloads: TLSFix verifies chains with EC certificates, which iOS 4.2.1's Security.framework cannot, with OpenSSL against the profiles in this folder",
+  "ec_pem": "rootfs/certs/roots-ec.pem",
+  "profile": "/private/var/mobile/Library/ConfigurationProfiles/ios3ds-roots.plist"
+ },
+ "remove": [
+  "/System/Library/Frameworks/CoreLocation.framework/Support/consolidated.db",
+  "/private/var/db/timezone/localtime"
+ ],
+ "symlink": {
+  "/private/var/db/timezone/localtime": "/usr/share/zoneinfo/UTC",
+  "/usr/lib/libgmalloc.dylib": "ios3ds-applog.dylib"
+ },
+ "plist_set": {
+  "/System/Library/LaunchDaemons/com.apple.SpringBoard.plist": {
+   "StandardErrorPath": "/dev/console",
+   "StandardOutPath": "/dev/console",
+   "EnvironmentVariables": {
+    "MBX2D_PAGE_FLIP": "0",
+    "CA_ENABLE_MBX2D": "0",
+    "LK_ENABLE_MBX2D": "0",
+    "CA_ENABLE_OGL": "1",
+    "IOS3DS_GL_TRACE": "1",
+    "IOS3DS_CA": "1",
+    "DYLD_INSERT_LIBRARIES": "/usr/lib/ios3ds-applog.dylib"
+   }
+  },
+  "/System/Library/LaunchDaemons/com.apple.configd.plist": {
+   "EnvironmentVariables": {
+    "DYLD_INSERT_LIBRARIES": "/usr/lib/ios3ds-a80211.dylib"
+   }
+  },
+  "/System/Library/LaunchDaemons/com.apple.securityd.plist": {
+   "EnvironmentVariables": {
+    "DYLD_INSERT_LIBRARIES": "/usr/lib/ios3ds-hwaes.dylib"
+   }
+  }
+ },
+ "add": {
+  "build/rootfs-add/usr/libexec/ios3ds-diag": "/usr/libexec/ios3ds-diag",
+  "tools/ios3ds-diag/com.ios3ds.iobusy.plist": "/System/Library/LaunchDaemons/com.ios3ds.iobusy.plist",
+  "tools/ios3ds-diag/com.ios3ds.urltest.plist": "/System/Library/LaunchDaemons/com.ios3ds.urltest.plist",
+  "build/rootfs-add/usr/libexec/ios3ds-hwtest": "/usr/libexec/ios3ds-hwtest",
+  "tools/ios3ds-diag/com.ios3ds.hwtest.plist": "/System/Library/LaunchDaemons/com.ios3ds.hwtest.plist",
+  "build/rootfs-add/usr/libexec/ios3ds-sample": "/usr/libexec/ios3ds-sample",
+  "rootfs/files/com.ios3ds.sample.plist": "/System/Library/LaunchDaemons/com.ios3ds.sample.plist",
+  "rootfs/files/com.ios3ds.memlog.plist": "/System/Library/LaunchDaemons/com.ios3ds.memlog.plist",
+  "build/rootfs-add/usr/libexec/ios3ds-input": "/usr/libexec/ios3ds-input",
+  "tools/ios3ds-input/daemon/com.ios3ds.input.plist": "/System/Library/LaunchDaemons/com.ios3ds.input.plist",
+  "build/rootfs-add/System/Library/Frameworks/OpenGLES.framework/MBXGLEngine.bundle/MBXGLEngine": "/System/Library/Frameworks/OpenGLES.framework/MBXGLEngine.bundle/MBXGLEngine",
+  "build/rootfs-add/usr/libexec/ios3ds-gltest": "/usr/libexec/ios3ds-gltest",
+  "tools/ios3ds-gl/test/com.ios3ds.gltest.plist": "/System/Library/LaunchDaemons/com.ios3ds.gltest.plist",
+  "build/rootfs-add/usr/libexec/ios3ds-wifid": "/usr/libexec/ios3ds-wifid",
+  "build/rootfs-add/usr/libexec/ios3ds-nettest": "/usr/libexec/ios3ds-nettest",
+  "build/rootfs-add/usr/lib/ios3ds-a80211.dylib": "/usr/lib/ios3ds-a80211.dylib",
+  "build/rootfs-add/usr/lib/ios3ds-hwaes.dylib": "/usr/lib/ios3ds-hwaes.dylib",
+  "tools/ios3ds-wifi/daemon/com.ios3ds.wifi.plist": "/System/Library/LaunchDaemons/com.ios3ds.wifi.plist",
+  "build/rootfs-add/usr/libexec/ios3ds-tone": "/usr/libexec/ios3ds-tone",
+  "build/rootfs-add/usr/libexec/ios3ds-gyrotest": "/usr/libexec/ios3ds-gyrotest",
+  "tools/ios3ds-mcu/gyrotest/com.ios3ds.gyrotest.plist": "/System/Library/LaunchDaemons/com.ios3ds.gyrotest.plist",
+  "build/rootfs-add/usr/libexec/ios3ds-mcud": "/usr/libexec/ios3ds-mcud",
+  "tools/ios3ds-mcu/daemon/com.ios3ds.mcud.plist": "/System/Library/LaunchDaemons/com.ios3ds.mcud.plist",
+  "build/rootfs-add/usr/lib/ios3ds-applog.dylib": "/usr/lib/ios3ds-applog.dylib",
+  "build/rootfs-add/usr/bin/ios3ds-gps": "/usr/bin/ios3ds-gps",
+  "build/rootfs-add/usr/libexec/ios3ds-gpstest": "/usr/libexec/ios3ds-gpstest",
+  "tools/ios3ds-gps/com.ios3ds.gpstest.plist": "/System/Library/LaunchDaemons/com.ios3ds.gpstest.plist",
+  "build/rootfs-add/System/Library/MediaCapture/vcd.mediacapture": "/System/Library/MediaCapture/vcd.mediacapture",
+  "rootfs/files/camera/AVCapture.plist": "/System/Library/PrivateFrameworks/Celestial.framework/N72/AVCapture.plist",
+  "rootfs/files/camera/com.apple.coremedia.plist": "/private/var/mobile/Library/Preferences/com.apple.coremedia.plist",
+  "rootfs/files/memory/com.apple.mobilesafari.plist": "/private/var/mobile/Library/Preferences/com.apple.mobilesafari.plist",
+  "rootfs/files/statusbar/Black_CARRIER_.png": "/System/Library/CoreServices/SpringBoard.app/Black_CARRIER_.png"
+ },
+ "chmod": {
+  "/usr/libexec/ios3ds-diag": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.iobusy.plist": "0644",
+  "/System/Library/LaunchDaemons/com.ios3ds.urltest.plist": "0644",
+  "/usr/libexec/ios3ds-hwtest": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.hwtest.plist": "0644",
+  "/usr/libexec/ios3ds-sample": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.sample.plist": "0644",
+  "/System/Library/LaunchDaemons/com.ios3ds.memlog.plist": "0644",
+  "/usr/libexec/ios3ds-input": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.input.plist": "0644",
+  "/System/Library/Frameworks/OpenGLES.framework/MBXGLEngine.bundle/MBXGLEngine": "0755",
+  "/usr/libexec/ios3ds-gltest": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.gltest.plist": "0644",
+  "/usr/libexec/ios3ds-wifid": "0755",
+  "/usr/libexec/ios3ds-nettest": "0755",
+  "/usr/lib/ios3ds-a80211.dylib": "0755",
+  "/usr/lib/ios3ds-hwaes.dylib": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.wifi.plist": "0644",
+  "/usr/libexec/ios3ds-tone": "0755",
+  "/usr/libexec/ios3ds-gyrotest": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.gyrotest.plist": "0644",
+  "/usr/libexec/ios3ds-mcud": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.mcud.plist": "0644",
+  "/usr/lib/ios3ds-applog.dylib": "0755",
+  "/usr/bin/ios3ds-gps": "0755",
+  "/usr/libexec/ios3ds-gpstest": "0755",
+  "/System/Library/LaunchDaemons/com.ios3ds.gpstest.plist": "0644",
+  "/private/var/mobile/Library/Preferences/com.apple.mobilesafari.plist": "0644",
+  "/System/Library/MediaCapture/vcd.mediacapture": "0755",
+  "/System/Library/CoreServices/SpringBoard.app/Black_CARRIER_.png": "0644"
+ },
+ "file_patches": [
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x7707cc",
+   "orig": "4661696c656420746f206f70656e20636f6e6e656374696f6e20746f204d42580a00",
+   "new": "00000000000000000000000000000000000000000000000000000000000000000000",
+   "why": "MBX2D: AppleMBXDevice does not exist on the 3DS, so its connection attempt can only fail; QuartzCore already falls back, make the benign failure silent (docs/gpu.md section 8)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x47bb470",
+   "orig": "4661696c656420746f20696e697469616c697a6564204d425832442064726976657220282564292e0a00",
+   "new": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "why": "QuartzCore CA::RenderMBX2D: same missing driver; keep the working GL/software compositor fallback, drop the scary console line"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684b894",
+   "orig": "90402de904708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "liblockdown stub: lockdown_activate -> 0/NULL (no lockdownd/activation on ios3ds)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684b9ac",
+   "orig": "f0402de90c708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "liblockdown stub: lockdown_copy_buid_identity -> 0/NULL (no lockdownd/activation on ios3ds)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684ba84",
+   "orig": "f0402de90c708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "liblockdown stub: lockdown_copy_identity -> 0/NULL (no lockdownd/activation on ios3ds)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684bb48",
+   "orig": "90402de904708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "liblockdown stub: lockdown_remove_value -> 0/NULL (no lockdownd/activation on ios3ds)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684bb94",
+   "orig": "90402de904708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "liblockdown stub: lockdown_set_value -> 0/NULL (no lockdownd/activation on ios3ds)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684bbe4",
+   "orig": "90402de904708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "liblockdown stub: lockdown_disconnect -> 0/NULL (no lockdownd/activation on ios3ds)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684bc28",
+   "orig": "80402de900708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "liblockdown stub: lockdown_get_securecontext -> 0/NULL (no lockdownd/activation on ios3ds)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684bc44",
+   "orig": "80402de900708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "liblockdown stub: lockdown_get_socket -> 0/NULL (no lockdownd/activation on ios3ds)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684bc64",
+   "orig": "90402de904708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "liblockdown stub: lockdown_receive_message -> 0/NULL (no lockdownd/activation on ios3ds)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684bc94",
+   "orig": "80402de900708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "liblockdown stub: lockdown_send_message -> 0/NULL (no lockdownd/activation on ios3ds)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684bcb0",
+   "orig": "80402de900708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "liblockdown stub: lockdown_recv -> 0/NULL (no lockdownd/activation on ios3ds)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684bcc4",
+   "orig": "80402de900708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "liblockdown stub: lockdown_send -> 0/NULL (no lockdownd/activation on ios3ds)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684bd94",
+   "orig": "f0402de90c708de2",
+   "new": "0100a0e31eff2fe1",
+   "why": "liblockdown stub: lockdown_connect -> dummy handle (no lockdownd/activation on ios3ds)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684c68c",
+   "orig": "f0402de90c708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "liblockdown stub: lockdown_secure_checkin -> 0/NULL (no lockdownd/activation on ios3ds)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684c7b8",
+   "orig": "90402de904708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "liblockdown stub: lockdown_checkin -> 0/NULL (no lockdownd/activation on ios3ds)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x54cba4c",
+   "orig": "90402de904708de224d04de20040a0e1",
+   "new": "0310a0e3001080e50000a0e31eff2fe1",
+   "why": "MobileKeyBag AppleKeyStoreGetDeviceLockState: *state=3 (keybag disabled / no passcode), return 0; the kernel call blocks forever without a system keybag (keybagd disabled)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x54cd6a0",
+   "orig": "80402de900708de2",
+   "new": "0100a0e31eff2fe1",
+   "why": "MobileKeyBag MKBDeviceUnlockedSinceBoot -> true"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684b8e0",
+   "orig": "90402de904708de204d04de204308de200c0a0e304c023e5000090e57efbffeb0040a0e100009de5000050e3",
+   "new": "20c09fe508309ce4000053e30000a0031eff2f01003093e5020053e1f8ffff1a04001ce51eff2fe1b4b98436",
+   "why": "liblockdown stub: lockdown_copy_value looks the key up in a table (next patch) and returns its constant value, else NULL (offline research activation; no lockdownd). Before re-log 62 it knew only ActivationState and BrickState, so UIDevice.model (DeviceClass) was \"Unknown\": Settings > Wallpaper looked in /Library/Wallpaper/Unknown and showed an empty page"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x684b9b4",
+   "orig_sha256": "d6288e789d721d149722b7e09887f088f89e5147bc3188912b3eda2c16024bf0",
+   "new": "8062a63ec4c92d3e5063a63ed044923e7062a63e9c91383e7c62a63e9c91383e9862a63ef8b984368c62a63e08ba84368862a63e18ba84366862a63e28ba8436000000005055923ec807000038ba8436070000005055923ec807000040ba8436050000005055923ec807000046ba8436050000005055923ec80700004cba84360500000069506f64322c3100342e322e31003843313438004e37324150000000",
+   "why": "lockdown_copy_value's table, in the dead body of lockdown_copy_buid_identity (stubbed above): {key variable, value} pairs, 0-terminated, then the new constant CFStrings: ActivationState = \"Activated\", BrickState = kCFBooleanFalse, DeviceClass = \"iPod\", DeviceName = \"iPod\", ProductType = \"iPod2,1\", ProductVersion = \"4.2.1\", BuildVersion = \"8C148\", HardwareModel = \"N72AP\""
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x4ff9458",
+   "orig": "4170706c654d425844657669636500",
+   "new": "494f5265736f757263657300000000",
+   "why": "OpenGLES _eagl_init: IOServiceMatching(\"AppleMBXDevice\") -> \"IOResources\" (always registered), so EAGL loads MBXGLEngine.bundle = tools/ios3ds-gl (docs/gpu.md)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x46de6a8",
+   "orig": "3536354c",
+   "new": "41524742",
+   "why": "QuartzCore CA::WindowServer::M2Display ctor: the display surface format for an ES1 (API 1) GL compositor is the literal 'L565' (16 bpp); make it 'BGRA' like API 2 so CA's GL compositor renders the 32 bpp format the CLCD scans out and the screen mirror reads (docs/gpu.md 7)"
+  },
+  {
+   "path": "/Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin/VirtualAudio",
+   "offset": "0x287228",
+   "orig": "4e3732004e383100",
+   "new": "583732004e373200",
+   "why": "VirtualAudio (mediaserverd's routing plug-in) picks its routing database by matching hw.model against the product table at 0x287210 (K48 ... N72 N81 ...). N72's database has no built-in microphone (input only from a wired headset), so iOS reports no input. Swap the N72 slot to 'X72' and the N81 (iPod touch 4G: speaker, headphones, built-in mic, no receiver) slot to 'N72': this N72 now routes like an N81 and gets MicrophoneBuiltIn, backed by the codec's 'imic' data source (dt_audio.py ain2b-intmic) and the 3DS microphone (docs/audio.md)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x3224dd4",
+   "orig": "12200000",
+   "new": "52200000",
+   "why": "CoreMotion CLPlatformInfo::getProviders (0x33224b18): sensor bit mask per hw.model; N72 (iPod2,1, shared with N45/N18) has 0x2012, the same word with bit 6 (gyro, CLIoHidManager::isEventTypeAvailable(20)) is N81's 0x2052. Without it CMMotionManager.gyroAvailable / deviceMotionAvailable stay NO whatever IOKit offers. Literal at 0x33224dd4 (docs/mcu.md section 11, re-log 64)"
+  },
+  {
+   "path": "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv6",
+   "offset": "0x8530c",
+   "orig": "f0402de90c708de2",
+   "new": "0000a0e31eff2fe1",
+   "why": "MusicLibrary _AOU243378_7_1 (0x3008530c, called by MLSSqliteVFSOpen): returns '<db>.cbk' for a library file iTunes signs (Locations.itdb) when the process may write the library (itdbprepserver, the iPod app), and the VFS then checks the file against that signed checksum file. ios3ds builds the library itself (scripts/music.py) and cannot sign it: return nil (mov r0,#0; bx lr), so every library file opens as a plain sqlite file (docs/audio.md section 10, re-log 77)"
+  }
+ ],
+ "_plist_merge": "like plist_set, but nested dictionaries are merged key by key instead of replaced",
+ "plist_merge": {
+  "/System/Library/CoreServices/SpringBoard.app/N72AP.plist": {
+   "capabilities": {
+    "still-camera": true,
+    "front-facing-camera": true,
+    "encode-aac": false
+   }
+  }
+ },
+ "_encode_aac": "encode-aac=false (plist_merge): the iPod2,1's only AAC encoder is ACAACEncoder_IOA2, the S5L8720 audio hardware's, which ios3ds does not have. With encode-aac Voice Memos asks Celestial for 'aac ', gets an iLBC 8 kHz .mov instead and its .mov -> .m4a pass-through remake fails with -50 (playback 'loading' forever); without it Voice Memos records Apple Lossless ('alac', software ACAppleLosslessEncoder), which .m4a holds (docs/audio.md section 9, re-log 77)"
+}
