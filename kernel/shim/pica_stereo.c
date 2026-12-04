@@ -20,17 +20,18 @@
 
 /* GX block base VA (entry.S: PDC_VA = PA 0x10400000 -> VA 0xBFE00000).
    mkboot.py patches the raw 0xBFE00000 literal in gpu3d.bin to 0xBFE00400
-   (PDC0) for stereo3d=1. Keep as a volatile pointer so the literal appears
-   in the binary; the compiler must not constant-fold base+offset into one
-   immediate. The pointer itself is volatile to defeat constant propagation. */
-static volatile uint32_t * volatile GX_BASE = (volatile uint32_t *)0xBFE00000u;
+   (PDC0) for stereo3d=1. Keep the literal as a data variable so it appears
+   in the binary; GX_BASE points to it so the compiler can't fold base+offset.
+   The pointer is volatile to defeat constant propagation through the indirection. */
+static const uint32_t gx_base_literal = 0xBFE00000u;
+static volatile uint32_t * volatile GX_BASE = (volatile uint32_t *)&gx_base_literal;
 
 /* PDC0 sits at +0x400 in the GX block (entry.S PDC0). The default gpu.bin
    was built with base 0, so its "PDC0" writes hit 0x10400024..0x10400098
    instead (found in QEMU: PDC0 +0x70 never left 2D, re-log 155 stereo 4).
    That gpu.bin must stay byte-identical (the 4.2.1 hashes), so the fix ships
    as a second GPU part, gpu3d.bin: scripts/mkboot.py copies gpu.bin and
-   moves this file's one GX_BASE literal to 0xBFE00400 (PDC0), so no other
+   moves this file's one gx_base_literal to 0xBFE00400 (PDC0), so no other
    byte or address changes. The ARM9 loads it only with boot.cfg stereo3d=1. */
 #define ST_REG(off)   (*(volatile uint32_t *)((uint32_t)GX_BASE + (off)))
 
