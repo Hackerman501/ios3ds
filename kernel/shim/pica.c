@@ -667,6 +667,7 @@ static int m_begin_frame(void)
     f.mode = GM->mode;
     f.nsets = m_nsets;
     f.stereo = GM->stereo_on && GM->stereo_ok;
+    f.forced_class = GM->forced_class;  /* stereo3d=2 forced 3D mode */
     f.k = GM->stereo_k;
     f.tex_va = (void *)(drv.va + (mir.tex_pa - drv.pa));
     f.top[0] = m_fb[0];
@@ -850,11 +851,17 @@ static void m_after(int st)
     if (st == PM_DONE) {
         /* the ARM9 waits for a frame in the new mode before it moves the
            barrier or gives the screen back to the CPU copy */
-        volatile uint32_t *c = mir.stereo ? &GM->st_n : &GM->fl_n;
-        if (mir.stereo)
+        volatile uint32_t *c;
+        if (mir.forced) {
+            c = &GM->st_n;  /* reuse stereo counters for forced mode */
             GM->st_frames++;
-        else
+        } else if (mir.stereo) {
+            c = &GM->st_n;
+            GM->st_frames++;
+        } else {
+            c = &GM->fl_n;
             GM->flat_frames++;
+        }
         c[0]++;                         /* st_n/st_sum/st_sum_3d or fl_* */
         c[1] += mir.t_frame;
         c[2] += mir.t_stage[1];

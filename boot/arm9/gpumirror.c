@@ -283,6 +283,16 @@ void gm_set_shift(u32 k)
     }
 }
 
+/* stereo3d=2 forced 3D mode: publish the uniform depth class for apps.
+   0=flat (use normal stereo list), 1=BG, 2=ICONS, 3=FRONT, 4=ALERT */
+void gm_set_forced_class(u32 cls)
+{
+    if (gm && gm->forced_class != cls) {
+        gm->forced_class = cls;
+        gm->seq++;                  /* no frame built with the old class may land late */
+    }
+}
+
 /* Which side built the last top-screen pair (for the [stereo] log line). */
 const char *gm_stereo_path(void)   /* declared in gpumirror.h */
 {

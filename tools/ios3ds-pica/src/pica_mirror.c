@@ -82,6 +82,24 @@ static void stereo_shifts(pica_mirror_t *m, uint32_t v, uint32_t k)
     }
 }
 
+/* Point the two eye passes of a forced 3D list at the current slider's
+   texture-coordinate shifts. The forced list has 2 passes (left/right eye)
+   per class. The shift table stores [k-1][8] with order: BG_L, BG_R, ICONS_L,
+   ICONS_R, FRONT_L, FRONT_R, ALERT_L, ALERT_R. */
+static void forced_shifts(pica_mirror_t *m, uint32_t v, uint32_t fc, uint32_t k)
+{
+    const gm_blob_t *b = (const gm_blob_t *)m->blob;
+    const uint32_t *tab = (const uint32_t *)(m->blob + b->st_shift_tab);
+    uint32_t eye;
+    if (k < 1) k = 1;
+    if (k > 4) k = 4;
+    for (eye = 0; eye < 2; eye++) {
+        uint32_t *w = (uint32_t *)(m->blob + b->fc_shift_off[v][fc][eye]);
+        *w = tab[(k - 1) * 8 + fc * 2 + eye];
+        m->p->to_gpu(w, 4);
+    }
+}
+
 /* The PICA200 clamps texture coordinates to the 512-wide POT texture, not
    to the 320 pixels of iOS content. A shifted eye sample just past x=319
    would read the unused padding (stale or 0xa5); the CPU copy clamps to the
@@ -171,8 +189,13 @@ PM_HOT void pm_begin(pica_mirror_t *m, const pm_frame_t *f)
     uint32_t out_flags = PPF_IN_FMT(PICA_FB_RGBA8) | PPF_OUT_FMT(PICA_FB_RGB8) |
                          (v & GM_VAR_OUT_FLIP ? PPF_FLIP_V : 0);
     m->stereo = f->stereo && b->st_list_bytes[s] && f->top[0] != f->top[1];
+    m->forced = f->stereo && f->forced_class > STC_FLAT && b->fc_list_bytes[s][f->forced_class - 1];
     m->tex_va = (uint8_t *)f->tex_va;
-    if (m->stereo) {
+    if (m->forced) {
+        list_pa = GM_BLOB_PA + b->fc_list_off[s][f->forced_class - 1];
+        list_bytes = b->fc_list_bytes[s][f->forced_class - 1];
+        forced_shifts(m, s, f->forced_class - 1, f->k);
+    } else if (m->stereo) {
         list_pa = GM_BLOB_PA + b->st_list_off[s];
         list_bytes = b->st_list_bytes[s];
         stereo_shifts(m, s, f->k);
@@ -192,25 +215,26 @@ PM_HOT void pm_begin(pica_mirror_t *m, const pm_frame_t *f)
         ((GM_TEX_W - GM_SRC_W) * 8 * 4 / 16) << 16 | GM_SRC_W * 8 * 4 / 16);
     /* 2. the quads: flat has one target per screen, stereo draws the left eye
        into GM_RT_TOP_PA and the right eye into the upload buffer (free after
-       the texture copy), each with its own per-class source offset. */
+       the texture copy), each with its own per-class source offset.
+       forced mode: uniform shift per eye, no alpha test. */
     add(m, PM_OP_P3D, 1, list_pa, list_bytes, 0, 0, 0);
     /* 3. render targets -> LCD framebuffers, RGBA8 -> BGR8. PDC0's A and B
        framebuffers are both pointed at top[0] / top[1] by the stereo preset,
        so the eye images go to those sets, not to the PDC's shown-set pair. */
-    if (m->stereo && f->mode != 2) {
+    if ((m->stereo || m->forced) && f->mode != 2) {
         add(m, PM_OP_PPF, 2, GM_RT_TOP_PA, GM_RT_TOP_H << 16 | GM_RT_W, f->top[0],
             GM_RT_TOP_H << 16 | GM_RT_W, out_flags);
         add(m, PM_OP_PPF, 2, GM_SCR_PA, GM_RT_TOP_H << 16 | GM_RT_W, f->top[1],
             GM_RT_TOP_H << 16 | GM_RT_W, out_flags);
     }
     for (k = 0; k < f->nsets && k < 2; k++) {
-        if (!m->stereo && f->mode == 1 && !(v & GM_VAR_OUT_FLIP) &&
+        if (!m->stereo && !m->forced && f->mode == 1 && !(v & GM_VAR_OUT_FLIP) &&
             f->bot[k] == f->top[k] + GM_TOP_FB_BYTES) {
             uint32_t dim = (GM_RT_TOP_H + GM_RT_BOT_H) << 16 | GM_RT_W;
             add(m, PM_OP_PPF, 2, GM_RT_TOP_PA, dim, f->top[k], dim, out_flags);
             continue;
         }
-        if (f->mode != 2 && !m->stereo)
+        if (f->mode != 2 && !m->stereo && !m->forced)
             add(m, PM_OP_PPF, 2, GM_RT_TOP_PA, GM_RT_TOP_H << 16 | GM_RT_W, f->top[k],
                 GM_RT_TOP_H << 16 | GM_RT_W, out_flags);
         if (f->mode != 0)

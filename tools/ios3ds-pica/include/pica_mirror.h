@@ -32,6 +32,7 @@ typedef struct {
     uint32_t nsets;             /* 1 or 2 framebuffer sets */
     uint32_t top[2], bot[2];    /* BGR8 LCD framebuffers (PA) */
     uint32_t stereo;            /* 1: draw both eyes with the stereo list */
+    uint32_t forced_class;      /* 0=flat, 1=BG, 2=ICONS, 3=FRONT, 4=ALERT: forced 3D mode */
     uint32_t k;                 /* 1..4: slider shift in iOS pixels */
     void *tex_va;               /* CPU view of the texture, for stereo edge padding (may be NULL) */
 } pm_frame_t;
@@ -48,6 +49,8 @@ typedef struct pica_mirror {
     uint32_t variant;                       /* GM_VAR_* */
     uint32_t timeout_ticks;
     uint32_t stereo;                        /* the frame in flight used the two-eye list */
+    uint32_t forced;                        /* the frame in flight used the forced 3D list */
+    uint32_t forced_class;                  /* 0=flat, 1=BG, 2=ICONS, 3=FRONT, 4=ALERT */
     uint8_t *tex_va;                        /* CPU view of the texture (stereo edge padding) */
     /* the frame in flight */
     struct { uint8_t kind, stage; uint32_t a, b, c, d, e; } op[PM_MAX_OPS];

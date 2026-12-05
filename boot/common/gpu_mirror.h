@@ -102,6 +102,9 @@ typedef struct {
     uint32_t stereo_k;
     uint32_t st_frames;
     uint32_t flat_frames;
+    /* forced 3D mode (stereo3d=2): uniform depth class for apps without stamps.
+       0=flat (use normal stereo list), 1=BG, 2=ICONS, 3=FRONT, 4=ALERT */
+    uint32_t forced_class;
     /* lines 6-7: ARM11 mirror state for the ARM9 */
     uint32_t mirror_busy;   /* 1 while a mirror frame is in flight */
     uint32_t stereo_ok;     /* 1: gpumirror.bin has the stereo lists (v4) */
@@ -119,9 +122,9 @@ typedef struct {
        GL request arrives while the ARM9 had gated the clock for a dark screen. */
     uint32_t idle_gate;     /* 1 = clock gated by the ARM9 */
     uint32_t idle_saved;    /* PDN_GPU_CNT value to restore */
-    uint32_t _r6[4];
+    uint32_t _r6[3];
 #else
-    uint32_t _r6[6];
+    uint32_t _r6[5];
 #endif
 } gmbox_t;
 _Static_assert(sizeof(gmbox_t) == 256, "gmbox_t layout");

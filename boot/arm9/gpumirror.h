@@ -17,6 +17,9 @@ bool gm_set_stereo(bool on);
 /* Publish the slider's eye shift to the GPU mirror's stereo lists (no PDC
    switch: the classes are stamped whatever the slider position). */
 void gm_set_shift(u32 k);
+/* stereo3d=2 forced 3D mode: publish the uniform depth class for apps.
+   0=flat (use normal stereo list), 1=BG, 2=ICONS, 3=FRONT, 4=ALERT */
+void gm_set_forced_class(u32 cls);
 /* Which side built the last top-screen pair (for the [stereo] log line). */
 const char *gm_stereo_path(void);
 void gm_report(u32 now, u32 cpu_blits, u32 cpu_ticks, u32 regs_pa, int mode, bool shown);

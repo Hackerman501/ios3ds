@@ -298,6 +298,13 @@ bool display_stereo_probe(u32 regs_pa)
         }
     }
 
+    /* Publish forced class for GPU mirror (stereo3d=2) */
+    if (stereo_mode == 2) {
+        gm_set_forced_class(stereo_want && !stereo_current_is_home ? (u32)stereo_forced_class : 0);
+    } else {
+        gm_set_forced_class(0);
+    }
+
     if (want != stereo_want) {
         if (want) {
             if (!gm_set_stereo(true)) {
