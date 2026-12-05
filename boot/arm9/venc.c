@@ -131,7 +131,7 @@ bool venc_configure(u32 width, u32 height, u32 fps, bool h264, u32 bitrate)
     VENC_REG32(VENC_QP) = 28;  /* reasonable default */
 
     VENC_REG32(VENC_OUT_BUF_PA) = venc_out_buf_pa;
-    VENC_REG32(VENC_OUT_BUF_SIZE) = venc_out_buf_size;
+    VENC_REG32(VENC_OUT_BUF_SIZE) = VENC_OUT_BUF_SIZE;
     VENC_REG32(VENC_OUT_WR) = 0;
     VENC_REG32(VENC_OUT_RD) = 0;
 
@@ -168,23 +168,23 @@ bool venc_encode_frame(const void *yuv422_frame, u32 frame_bytes, u8 *out_buf, u
     /* Read encoded data from ring buffer */
     u32 wr = VENC_REG32(VENC_OUT_WR);
     u32 rd = venc_out_rd;
-    u32 avail = (wr >= rd) ? (wr - rd) : (venc_out_buf_size - rd + wr);
+    u32 avail = (wr >= rd) ? (wr - rd) : (VENC_OUT_BUF_SIZE - rd + wr);
     if (avail > out_buf_size) avail = out_buf_size;
 
     if (avail > 0) {
         if (wr >= rd) {
-            memcpy(out_buf, venc_out_buf_va + rd, avail);
+            memcpy(out_buf, venc_out_buf + rd, avail);
         } else {
-            u32 first = venc_out_buf_size - rd;
+            u32 first = VENC_OUT_BUF_SIZE - rd;
             if (first >= avail) {
-                memcpy(out_buf, venc_out_buf_va + rd, avail);
+                memcpy(out_buf, venc_out_buf + rd, avail);
             } else {
-                memcpy(out_buf, venc_out_buf_va + rd, first);
-                memcpy(out_buf + first, venc_out_buf_va, avail - first);
+                memcpy(out_buf, venc_out_buf + rd, first);
+                memcpy(out_buf + first, venc_out_buf, avail - first);
             }
         }
         *out_bytes = avail;
-        venc_out_rd = (rd + avail) % venc_out_buf_size;
+        venc_out_rd = (rd + avail) % VENC_OUT_BUF_SIZE;
         VENC_REG32(VENC_OUT_RD) = venc_out_rd;
     } else {
         *out_bytes = 0;
