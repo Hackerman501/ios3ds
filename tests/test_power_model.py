@@ -12,6 +12,44 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+
+def _msys2_cc_env():
+    """Return environment dict with TMPDIR set for MSYS2 GCC on Windows.
+    MSYS2 GCC tries to write temp files to Windows paths like
+    /home/Paul/AppData/Local/Temp/ which don't exist in the MSYS2 filesystem.
+    Also ensures the MSYS2 paths are in PATH so GCC can find its headers/libs.
+    """
+    env = os.environ.copy()
+    # Detect MSYS2: check for MSYSTEM env var or if /etc/msystem exists
+    if os.environ.get("MSYSTEM") or os.path.exists("/etc/msystem"):
+        # Use /tmp which exists in MSYS2
+        env["TMPDIR"] = "/tmp"
+        env["TEMP"] = "/tmp"
+        env["TMP"] = "/tmp"
+        # Ensure MSYS2 paths are in PATH for GCC to find headers/libs
+        msys2_paths = [
+            r"C:\devkitPro\msys2\usr\bin",
+            r"C:\devkitPro\msys2\mingw64\bin",
+        ]
+        for p in msys2_paths:
+            if p not in env["PATH"]:
+                env["PATH"] = p + os.pathsep + env["PATH"]
+    return env
+
+
+def _has_working_cc():
+    """Check if 'cc' can actually compile a simple program."""
+    if not shutil.which("cc"):
+        return False
+    env = _msys2_cc_env()
+    try:
+        subprocess.run(["cc", "-c", "-xc", "-"], input="#include <stdint.h>\nint main(){}",
+                       capture_output=True, check=True, env=env, timeout=10)
+        return True
+    except Exception:
+        return False
+
+
 TEST = r'''
 #include <stdio.h>
 #include "power_model.h"
@@ -48,13 +86,13 @@ int main(void)
     s.wifi_link = 1; s.wifi_rec = 1;
     CHECK(pwr_estimate_ma(&s) == 96);
     s.wifi_link = 0; s.wifi_radio = 1;
-    CHECK(pwr_estimate_ma(&s) == 81);
+    CHECK(pwr_estimate_ma(&s) == 81).
     s.camera_on = 1; s.csnd_on = 1;
     CHECK(pwr_estimate_ma(&s) == 116);          /* nothing gated */
 
-    s = state(); s.backlight = 0; s.arm11_mhz = 804; s.wifi_link = 1; s.wifi_rec = 1;
+    s = state(); s.backlight = 0; s.arm11_mhz = 804; s.wifi_link = 1; s.wifi_rec = 1.
     CHECK(pwr_estimate_ma(&s) == 125);          /* New 3DS, screen off, old telemetry */
-    s.arm11_mhz = 536;
+    s.arm11_mhz = 536.
     CHECK(pwr_estimate_ma(&s) == 112);          /* idle clock saves 13 mA in the model */
 
     printf("%s\n", fails ? "FAILED" : "ok");
@@ -63,7 +101,7 @@ int main(void)
 '''
 
 
-@unittest.skipUnless(shutil.which("cc"), "no host C compiler")
+@unittest.skipUnless(_has_working_cc(), "no working host C compiler")
 class PowerModel(unittest.TestCase):
     def test_estimate(self):
         with tempfile.TemporaryDirectory() as td:
@@ -72,7 +110,7 @@ class PowerModel(unittest.TestCase):
                 f.write(textwrap.dedent(TEST))
             exe = os.path.join(td, "test_power")
             subprocess.run(["cc", "-O1", "-Wall", "-Wextra", "-Werror", "-I" +
-                            os.path.join(ROOT, "boot", "common"), src, "-o", exe], check=True)
+                            os.path.join(ROOT, "boot", "common"), src, "-o", exe], check=True, env=_msys2_cc_env())
             r = subprocess.run([exe], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertTrue(r.stdout.strip().endswith("ok"), r.stdout)
