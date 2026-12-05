@@ -55,16 +55,16 @@ def is_msys2():
 
 def is_wsl():
     """Return True if running in WSL (Windows Subsystem for Linux)."""
-    # Check /proc/version for WSL signature
+    # Check environment variables first (WSL 2) - more reliable and no file I/O
+    if "WSL_DISTRO_NAME" in os.environ or "WSL_INTEROP" in os.environ:
+        return True
+    # Check /proc/version for WSL signature (WSL 1)
     try:
         with open("/proc/version", "r") as f:
             content = f.read().lower()
             return "microsoft" in content or "wsl" in content
     except (OSError, IOError):
         pass
-    # Check environment variable (WSL 2)
-    if "WSL_DISTRO_NAME" in os.environ or "WSL_INTEROP" in os.environ:
-        return True
     return False
 
 
