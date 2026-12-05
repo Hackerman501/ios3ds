@@ -66,7 +66,7 @@ static char video_path[64];         /* video file path */
 static u32 video_frame_count;       /* frames written to file */
 static u32 video_file_seq;          /* sequence for video file naming */
 static bool venc_initialised;       /* VENC hardware initialised */
-static u8 video_enc_buf[64 * 1024]; /* encoding output buffer (64 KiB) */
+static u8 video_enc_buf[32 * 1024]; /* encoding output buffer (32 KiB) */
 static u32 video_enc_buf_size;      /* size of encoding buffer */
 
 #define T9_VAL(n)   (*(vu16 *)(0x10003000u + (n) * 4))

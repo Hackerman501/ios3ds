@@ -66,8 +66,8 @@
 #define VENC_FMT_OUT_H264   (0u << 8)
 #define VENC_FMT_OUT_MJPEG  (1u << 8)
 
-/* Static output ring buffer (256 KiB, physically contiguous in FCRAM) */
-#define VENC_OUT_BUF_SIZE   (256 * 1024)
+/* Static output ring buffer (64 KiB, physically contiguous in FCRAM) */
+#define VENC_OUT_BUF_SIZE   (64 * 1024)
 static u8 venc_out_buf[VENC_OUT_BUF_SIZE] __attribute__((aligned(4096)));
 static u32 venc_out_buf_pa;
 static u32 venc_out_rd;
