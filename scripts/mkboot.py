@@ -145,7 +145,7 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
     with tempfile.TemporaryDirectory() as td:
         # KPI call addresses are version-specific; generate them from the
         # staged kernelcache. For 4.2.1 the values equal kpi.h's defaults.
-        kpi.write_header(staging or os.path.join(ROOT, "build", "staging"), td)
+        kpi.write_header(staging or os.path.join(ROOT, "build", "staging"), td, version)
         flags += ["-I" + td]
         link = os.path.join(sd, "link.ld")
         if virt_base != VIRT_BASE:
@@ -261,13 +261,31 @@ def configure_shim(outdir, cfg):
     open(p, "wb").write(blob)
 
 
-def use_prebuilt_shim(outdir, prebuilt):
-    """Copy a released shim.bin + gpu.bin (as `--shim-only` writes them) instead of compiling."""
+def use_prebuilt_shim(outdir, prebuilt, version=versions.DEFAULT):
+    """Copy a released shim.bin + gpu.bin for the target version.
+
+    The release package contains a default 4.2.1 shim (shim.bin, gpu.bin).
+    Version-specific shims are named shim-<version>.bin, gpu-<version>.bin.
+    """
     import shutil
-    for fn in ("shim.bin", "gpu.bin"):
-        shutil.copyfile(os.path.join(prebuilt, fn), os.path.join(outdir, fn))
-    if os.path.exists(os.path.join(prebuilt, "gpu3d.bin")):     # stereo3d=1 GPU part (optional)
-        shutil.copyfile(os.path.join(prebuilt, "gpu3d.bin"), os.path.join(outdir, "gpu3d.bin"))
+    if version == versions.DEFAULT:
+        shim_fn, gpu_fn = "shim.bin", "gpu.bin"
+    else:
+        shim_fn, gpu_fn = "shim-%s.bin" % version, "gpu-%s.bin" % version
+    shim_src = os.path.join(prebuilt, shim_fn)
+    gpu_src = os.path.join(prebuilt, gpu_fn)
+    if not os.path.exists(shim_src) or not os.path.exists(gpu_src):
+        raise SystemExit(
+            "Release shim is for iOS 4.2.1 only. For iOS %s, build from source:\n"
+            "  make shim IOS=%s\n"
+            "(requires devkitARM toolchain; see docs/other-versions.md)"
+            % (version, version))
+    shutil.copyfile(shim_src, os.path.join(outdir, "shim.bin"))
+    shutil.copyfile(gpu_src, os.path.join(outdir, "gpu.bin"))
+    gpu3d_fn = "gpu3d-%s.bin" % version if version != versions.DEFAULT else "gpu3d.bin"
+    gpu3d_src = os.path.join(prebuilt, gpu3d_fn)
+    if os.path.exists(gpu3d_src):
+        shutil.copyfile(gpu3d_src, os.path.join(outdir, "gpu3d.bin"))
     blob = open(os.path.join(outdir, "shim.bin"), "rb").read()
     if len(blob) > 0x6000 or blob[4:8] != b"SHIM":
         raise SystemExit("bad prebuilt shim.bin (%d bytes)" % len(blob))
@@ -300,7 +318,7 @@ def build(staging, outdir, cmdline=None, patches=True, verbose=True,
                        cydia_cache=cydia_cache, tlsfix=tlsfix, music=music, test_song=test_song,
                        recipe_path=versions.recipe_path(version, os.path.dirname(staging.rstrip("/"))))
         ramdisk_len = os.path.getsize(os.path.join(outdir, "rootfs.hfs")) & ~0xFFF
-    shim, shim_syms = (use_prebuilt_shim(outdir, prebuilt) if prebuilt
+    shim, shim_syms = (use_prebuilt_shim(outdir, prebuilt, version) if prebuilt
                        else build_shim(outdir, staging, version, virt_base))
     # the DT size doesn't depend on the layout values, so two passes converge
     lenient_dt = version != versions.DEFAULT

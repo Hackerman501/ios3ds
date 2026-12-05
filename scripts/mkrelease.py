@@ -45,6 +45,8 @@ PREBUILT = [
     ("gpu.bin", "shim/gpu.bin", "ours: the shim's PICA200 part + tools/ios3ds-pica mirror command lists"),
     ("hfsplus-linux-x86_64", "tools/hfsplus-linux-x86_64", "xpwn hfsplus (GPL-3.0, planetbeing/xpwn), static; source in src/xpwn-hfsplus"),
 ]
+# installable iOS versions that need version-specific shims (from scripts/versions.py)
+INSTALL_VERSIONS = ("4.2.1", "4.1", "3.1.3", "2.2.1")
 ROOTFS_ADD = "rootfs-add"       # build/rootfs-add/** -> prebuilt/rootfs-add/**, ours (make userland)
 
 # repository files the installer imports or reads (paths kept as in the repo)
