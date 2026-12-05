@@ -306,6 +306,9 @@ typedef struct {
     CFMutableDictionaryRef props;
     int32_t min_fps, max_fps;
     volatile int running, still_pending;
+    /* Frame counters for preview stream */
+    uint32_t frames, drops, stills;
+    pthread_t thread;
     /* Video recording */
     volatile int video_running;
     pthread_t video_thread;
@@ -410,7 +413,7 @@ static void *video_thread(void *arg)
     FigObj so = (FigObj)arg;
     Stream *s = st(so);
     cam_req_t r;
-    u8 *enc_buf = malloc(64 * 1024);  /* 64 KiB buffer for encoded frames */
+    uint8_t *enc_buf = malloc(64 * 1024);  /* 64 KiB buffer for encoded frames */
     uint32_t seq = 0;
 
     if (!enc_buf) {
