@@ -322,7 +322,11 @@ int main(int argc, char **argv)
         *w = 0xDEADBEEF >> 3;
         plat.to_gpu(w, 4);
     }
+    /* Save model error count before the negative test (expected to log errors) */
+    uint32_t saved_errors = sim.st.errors;
     v = pm_selftest(&bad, arena, ARENA_PA, arena + 0x100000, ARENA_PA + 0x100000, 4096, &bad0, fb);
+    /* Restore model error count (negative test is expected to log errors) */
+    sim.st.errors = saved_errors;
     /* Restore the command list texture addresses for later tests */
     for (i = 0; i < 2; i++) {
         uint32_t *w = (uint32_t *)(bad.blob + ((gm_blob_t *)bad.blob)->tex_patch[i]);
