@@ -53,7 +53,7 @@ typedef struct {                /* = struct Vtx of the GL engine: the ff shader'
 _Static_assert(sizeof(MVtx) == 52, "vertex layout");
 
 static void quad(MVtx *v, float W, float H, float q0, float q1, float r0, float r1,
-                 float ax, float bx, float ay, float by, float shift)
+                 float ax, float bx, float ay, float by, float half_texel)
 {
     /* corners: clip x = 2q/W - 1, clip y = 1 - 2r/H (stored row 0 = top, +y) */
     const float qs[6] = { q0, q1, q1, q0, q1, q0 }, rs[6] = { r0, r0, r1, r0, r1, r1 };
@@ -67,9 +67,11 @@ static void quad(MVtx *v, float W, float H, float q0, float q1, float r0, float 
         v[i].c[0] = v[i].c[1] = v[i].c[2] = v[i].c[3] = 1.0f;
         /* GL t runs from the last stored texture row (t = 0) to the first;
            iOS row y is stored row y of the 512x512 texture, so t * 512 = 512 - Y.
-           Unit 0 carries the (possibly shifted) colour sample; unit 1 reads the
-           depth stamp at the output pixel and must never be shifted. */
-        v[i].t0[0] = (X + shift) / (float)GM_TEX_W;
+           Unit 0 carries the colour sample; the stereo shift is added by the
+           texture matrix (tex0[12]) per-pass, not here. The half_texel offset
+           (0 or -0.5/512) handles GPUs that round vs truncate nearest sampling.
+           Unit 1 reads the depth stamp at the output pixel and must never be shifted. */
+        v[i].t0[0] = (X + half_texel) / (float)GM_TEX_W;
         v[i].t0[1] = ((float)GM_TEX_H - Y) / (float)GM_TEX_H;
         v[i].t1[0] = X / (float)GM_TEX_W;
         v[i].t1[1] = ((float)GM_TEX_H - Y) / (float)GM_TEX_H;
@@ -270,9 +272,9 @@ int main(int argc, char **argv)
     /* vertex arrays first (fixed size), lists after */
     for (i = 0; i < 2; i++) {
         MVtx v[12];
-        float sh = i ? -0.5f : 0.0f;
-        quad(v, GM_RT_W, GM_RT_TOP_H, 0, GM_RT_W, 20, 380, 4.0f / 3, -0.5f, 4.0f / 3, -20 * 4.0f / 3 - 0.5f, sh);
-        quad(v + 6, GM_RT_W, GM_RT_BOT_H, 14, 227, 0, GM_RT_BOT_H, 1.5f, -20.5f, 1.5f, -0.5f, sh);
+        float half_texel = i ? -0.5f / GM_TEX_W : 0.0f;
+        quad(v, GM_RT_W, GM_RT_TOP_H, 0, GM_RT_W, 20, 380, 4.0f / 3, -0.5f, 4.0f / 3, -20 * 4.0f / 3 - 0.5f, half_texel);
+        quad(v + 6, GM_RT_W, GM_RT_BOT_H, 14, 227, 0, GM_RT_BOT_H, 1.5f, -20.5f, 1.5f, -0.5f, half_texel);
         vtx_off[i] = off;
         memcpy(blob + off, v, sizeof v);
         off = (off + sizeof v + 15) & ~15u;
@@ -307,9 +309,9 @@ int main(int argc, char **argv)
        quad to clear the right eye's render target before drawing into it) */
     for (i = 0; i < 2; i++) {
         MVtx v[18];
-        float sh = i ? -0.5f : 0.0f;
-        quad(v, GM_RT_W, GM_RT_TOP_H, 0, GM_RT_W, 20, 380, 4.0f / 3, -0.5f, 4.0f / 3, -20 * 4.0f / 3 - 0.5f, sh);
-        quad(v + 6, GM_RT_W, GM_RT_BOT_H, 14, 227, 0, GM_RT_BOT_H, 1.5f, -20.5f, 1.5f, -0.5f, sh);
+        float half_texel = i ? -0.5f / GM_TEX_W : 0.0f;
+        quad(v, GM_RT_W, GM_RT_TOP_H, 0, GM_RT_W, 20, 380, 4.0f / 3, -0.5f, 4.0f / 3, -20 * 4.0f / 3 - 0.5f, half_texel);
+        quad(v + 6, GM_RT_W, GM_RT_BOT_H, 14, 227, 0, GM_RT_BOT_H, 1.5f, -20.5f, 1.5f, -0.5f, half_texel);
         gl_quad(v + 12, GM_RT_W, GM_RT_TOP_H, 0, GM_RT_W, 0, GM_RT_TOP_H);
         st_vtx_off[i] = off;
         memcpy(blob + off, v, sizeof v);
@@ -474,9 +476,9 @@ int main(int argc, char **argv)
     {
         for (i = 0; i < 2; i++) {
             MVtx v[18];
-            float sh = i ? -0.5f : 0.0f;
-            quad(v, GM_RT_W, GM_RT_TOP_H, 0, GM_RT_W, 20, 380, 4.0f / 3, -0.5f, 4.0f / 3, -20 * 4.0f / 3 - 0.5f, sh);
-            quad(v + 6, GM_RT_W, GM_RT_BOT_H, 14, 227, 0, GM_RT_BOT_H, 1.5f, -20.5f, 1.5f, -0.5f, sh);
+            float half_texel = i ? -0.5f / GM_TEX_W : 0.0f;
+            quad(v, GM_RT_W, GM_RT_TOP_H, 0, GM_RT_W, 20, 380, 4.0f / 3, -0.5f, 4.0f / 3, -20 * 4.0f / 3 - 0.5f, half_texel);
+            quad(v + 6, GM_RT_W, GM_RT_BOT_H, 14, 227, 0, GM_RT_BOT_H, 1.5f, -20.5f, 1.5f, -0.5f, half_texel);
             gl_quad(v + 12, GM_RT_W, GM_RT_TOP_H, 0, GM_RT_W, 0, GM_RT_TOP_H);
             st_vtx_off[i] = off;  /* reuse stereo vertex array offset */
             memcpy(blob + off, v, sizeof v);

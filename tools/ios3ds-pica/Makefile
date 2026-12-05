@@ -6,7 +6,7 @@
 #                 command lists (scripts/mkboot.py puts them into gpu.bin)
 # The library itself is compiled into tools/ios3ds-gl (engine), kernel/shim
 # (driver core) and QEMU (sim/picasim.c); there is nothing to install here.
-ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
+ROOT := $(shell cd $(dir $(lastword $(MAKEFILE_LIST)))/../.. && pwd -W)
 OUT  := $(ROOT)/build/pica-host
 SRC  := src/pica_cmd.c src/pica_state.c src/pica_tex.c src/pica_ff.c src/pica_drv.c src/pica_dev_host.c sim/picasim.c
 ENC  := src/pica_cmd.c src/pica_state.c src/pica_ff.c
