@@ -262,7 +262,7 @@ char *strtok(char *s, const char *delim)
 }
 
 /* Simple bump allocator for bare metal (no free support, just linear allocation) */
-#define HEAP_SIZE (64 * 1024)  /* 64 KiB heap */
+#define HEAP_SIZE (8 * 1024)  /* 8 KiB heap */
 static u8 heap[HEAP_SIZE] __attribute__((aligned(8)));
 static size_t heap_ptr = 0;
 

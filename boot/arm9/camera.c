@@ -66,7 +66,7 @@ static char video_path[64];         /* video file path */
 static u32 video_frame_count;       /* frames written to file */
 static u32 video_file_seq;          /* sequence for video file naming */
 static bool venc_initialised;       /* VENC hardware initialised */
-static u8 *video_enc_buf;           /* encoding output buffer */
+static u8 video_enc_buf[64 * 1024]; /* encoding output buffer (64 KiB) */
 static u32 video_enc_buf_size;      /* size of encoding buffer */
 
 #define T9_VAL(n)   (*(vu16 *)(0x10003000u + (n) * 4))
@@ -627,7 +627,7 @@ static void stop(void)
 }
 
 /* ---- Video recording ------------------------------------------------------ */
-/* Initialise VENC and allocate encoding buffer */
+/* Initialise VENC (encoding buffer is statically allocated) */
 static bool video_venc_init(void)
 {
     if (venc_initialised) return true;
@@ -637,14 +637,7 @@ static bool video_venc_init(void)
         return false;
     }
 
-    video_enc_buf_size = 64 * 1024;  /* 64 KiB should be enough for 320x240 MJPEG/H.264 */
-    video_enc_buf = malloc(video_enc_buf_size);
-    if (!video_enc_buf) {
-        log_warn("[cam] cannot allocate video encoding buffer\n");
-        venc_shutdown();
-        return false;
-    }
-
+    video_enc_buf_size = sizeof(video_enc_buf);
     venc_initialised = true;
     log_ok("[cam] VENC ready for video encoding\n");
     return true;
@@ -653,10 +646,6 @@ static bool video_venc_init(void)
 static void video_venc_shutdown(void)
 {
     if (!venc_initialised) return;
-    if (video_enc_buf) {
-        free(video_enc_buf);
-        video_enc_buf = NULL;
-    }
     venc_shutdown();
     venc_initialised = false;
 }
