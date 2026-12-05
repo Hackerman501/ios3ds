@@ -171,9 +171,17 @@ def resolve(staging):
     return out
 
 
-def write_header(staging, outdir):
+def write_header(staging, outdir, version=None):
     path = os.path.join(outdir, "ios3ds-kpi.h")
-    if not os.path.exists(os.path.join(staging, "kernelcache.macho")):
+    import versions
+    is_default = (version is None or version == versions.DEFAULT)
+    has_kernelcache = os.path.exists(os.path.join(staging, "kernelcache.macho"))
+    if not has_kernelcache:
+        if not is_default:
+            raise SystemExit(
+                "[kpi] no kernelcache in %s for iOS %s. Version-specific KPI addresses "
+                "cannot be generated without a staged kernelcache. Run 'make fwprep IPSW=... IOS=%s' first."
+                % (staging, version, version))
         # No Apple kernelcache (CI never has one): leave the header empty so
         # kernel/shim/kpi.h's defaults apply, which are 4.2.1's addresses.
         with open(path, "w") as f:
