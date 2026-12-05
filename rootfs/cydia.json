@@ -296,8 +296,6 @@
   "/var/mobile/Library/Cydia",
   "/var/mobile/Library/Caches/com.saurik.Cydia",
   "/var/mobile/Library/Caches/com.ios3ds.cydia-updates",
-  "/usr/lib/ConfigurationProfiles",
-  "/var/mobile/Library/Caches/com.ios3ds.cydia-updates",
   "/usr/lib/ConfigurationProfiles"
  ],
  "write": {

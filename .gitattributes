@@ -1,0 +1,55 @@
+# Git attributes for cross-platform line ending handling
+# Ensures consistent line endings across Windows, Linux, and macOS
+
+# Text files - normalize to LF in repo, use native line endings on checkout
+* text=auto
+
+# Explicitly declare text files
+*.c   text
+*.h   text
+*.py  text
+*.sh  text eol=lf
+*.md  text
+*.txt text
+*.json text
+*.yml text
+*.yaml text
+*.ld  text
+*.S   text
+*.cfg text
+*.plist text
+
+# Scripts should always have LF endings
+scripts/* text eol=lf
+emu/*.py text eol=lf
+tests/*.py text eol=lf
+
+# Build artifacts and binary files - don't touch line endings
+*.bin binary
+*.firm binary
+*.3dsx binary
+*.img binary
+*.hfs binary
+*.dylib binary
+*.so binary
+*.dll binary
+*.exe binary
+*.o binary
+*.a binary
+*.elf binary
+*.zip binary
+*.gz binary
+*.lzma binary
+*.deb binary
+
+# Documentation images
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+
+# Font files
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary

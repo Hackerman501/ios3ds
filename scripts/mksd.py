@@ -16,7 +16,7 @@ files (--firm, --launcher, --prebuilt, --rootfs-add, --hfsplus) instead of build
   ios3ds/devtree.bin          generated device tree
 
 With --image, also creates a partitioned FAT32 image (MBR, partition at 1 MiB)
-using sfdisk + mkfs.fat + mtools, no root needed.
+using sfdisk + mkfs.fat + mtools, no root needed. (Linux/WSL only)
 """
 import argparse
 import os
@@ -26,6 +26,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import windows  # noqa: E402
 
 
 def run(cmd, **kw):
@@ -112,6 +113,10 @@ def build_image(tree, path, size):
         os.remove(path)
     with open(path, "wb") as f:
         f.truncate(size)
+    # Check for required tools (Linux/WSL only)
+    if windows.is_windows() and not windows.is_wsl():
+        sys.exit("[mksd] --image requires Linux tools (sfdisk, mkfs.fat, mtools).\n"
+                 "       On Windows, use WSL 2 or run without --image and copy build/sd/ manually.")
     run(["sfdisk", "--quiet", path], input=b"label: dos\nstart=2048, type=c\n")
     part_off = 2048 * 512
     run(["mkfs.fat", "-F", "32", "-n", "IOS3DS", "--offset", "2048", path,

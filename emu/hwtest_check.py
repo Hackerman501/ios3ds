@@ -32,6 +32,8 @@ import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import windows  # noqa: E402
 sys.path.insert(0, os.path.join(ROOT, "emu"))
 import wifi_test  # noqa: E402
 
@@ -90,6 +92,11 @@ def main():
     ap.add_argument("--extra-cfg", default="", help="more boot.cfg lines, ';'-separated (e.g. 'stereo3d=1;gps=52.52,13.40')")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
+
+    # Warn on non-Linux platforms (QEMU nintendo3ds machine needs Linux)
+    if windows.is_windows() and not windows.is_wsl():
+        print("[hwtest-check] WARNING: QEMU nintendo3ds machine requires Linux/WSL.", file=sys.stderr)
+        print("[hwtest-check] On native Windows/MSYS2, use a prebuilt release or run in WSL 2.", file=sys.stderr)
     # the QEMU mic model is silent unless told otherwise (emu/qemu/hw/arm/ctr_csnd.c)
     os.environ.setdefault("IOS3DS_MIC", "sine:440:8000")
     tmp = tempfile.mkdtemp(dir=a.out)

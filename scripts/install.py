@@ -41,6 +41,7 @@ ROOT = os.path.dirname(HERE) if os.path.basename(HERE) == "scripts" else HERE
 SCRIPTS = os.path.join(ROOT, "scripts")
 sys.path.insert(0, SCRIPTS)
 import versions  # noqa: E402
+import windows  # noqa: E402
 
 # Only these four have a patch set, a rootfs overlay and a documented install
 # path. versions.py also lists firmwares that are inventory only (no build).
@@ -171,7 +172,9 @@ def hfsplus_tool(prebuilt, work):
         return "usage" in (r.stdout + r.stderr)
     arch = platform.machine().lower()
     cand = os.path.join(prebuilt, "hfsplus-linux-%s" % arch)
-    if platform.system() == "Linux" and os.path.exists(cand):
+    sys_name = platform.system()
+    # Linux includes WSL
+    if sys_name == "Linux" and os.path.exists(cand):
         try:
             os.chmod(cand, 0o755)       # zip tools often drop the x bit
         except OSError:
@@ -184,9 +187,10 @@ def hfsplus_tool(prebuilt, work):
     src = os.path.join(ROOT, "src", "xpwn-hfsplus")
     cc = os.environ.get("CC") or shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if not cc or not os.path.isdir(src):
-        die("no HFS+ tool for this system (%s %s) and no C compiler to build it.\n"
+        env_name = windows.get_environment_name()
+        die("no HFS+ tool for this system (%s) and no C compiler to build it.\n"
             "       Linux: sudo apt install build-essential zlib1g-dev; macOS: xcode-select --install;\n"
-            "       Windows: run this installer inside WSL (Ubuntu)." % (platform.system(), arch))
+            "       %s: install gcc/clang (MSYS2: pacman -S mingw-w64-x86_64-gcc; WSL: sudo apt install build-essential)" % (env_name, env_name))
     say("building the HFS+ tool from src/xpwn-hfsplus with %s ..." % cc)
     os.makedirs(work, exist_ok=True)
     import glob
@@ -336,7 +340,8 @@ def main():
     step(1, "Checking this PC")
     crypto = check_python()
     hfs = hfsplus_tool(a.prebuilt, a.work)
-    say("Python %s, %s, HFS+ tool %s" % (platform.python_version(), crypto, os.path.relpath(hfs)))
+    env_name = windows.get_environment_name()
+    say("Python %s, %s, HFS+ tool %s, env: %s" % (platform.python_version(), crypto, os.path.relpath(hfs), env_name))
     if a.check:
         import mkboot  # noqa: F401  (imports kernel/, fwlib: catches a broken unpack)
         import mkrootfs  # noqa: F401

@@ -125,6 +125,7 @@ screen as an alert:
 | `speaker` | `ios3ds-tone` plays an 800 ms 1 kHz beep through AudioQueue → CODEC/CSND; route from AudioSession | "Did you hear a beep?" |
 | `headphone` | plug in, a second beep; the iOS route must say `Headphone…` (jack detect) | plug in / unplug |
 | `mic` | 1.5 s recording through AudioQueue; frames and peak must be > 0 | clap or speak |
+| `mic_playback` | play back the recorded audio to verify it sounds correct | "Did you hear your voice/clap clearly?" |
 | `wifi.join` | en0 gets a DHCP address within 120 s (the saved network was scanned and joined) | – |
 | `wifi.https` | after the DHCP address, wait for the IPv4 default route, DNS (`getaddrinfo`) and the on-demand `com.apple.securityd` trust port, then one NSData fetch of `https://example.com/` (or `ios3ds_hwtest_url=` in `cmdline`) with this iOS's own TLS; on 2.x/3.x a failure is SKIP (TLS too old for most servers) | – |
 | `touch` | touch ADC running; pen samples in the input ring while you draw | draw on the bottom screen |
@@ -132,6 +133,9 @@ screen as an alert:
 | `volume`, `home` | volume slider range, HOME press counter | move / press |
 | `brightness` | iOS brightness reached the LCD backlight PWM (mcubox `backlight`) | – |
 | `stereo3d` | with `stereo3d=1/2`: 3D slider range, then "did it look 3D?"; with `stereo3d=2` and `stereo_depth_per_app`, test an app with a profile (e.g. a 3D game) | slider + answer; app test for mode 2 |
+| `stereo3d_barrier` | push slider down: verify the parallax barrier turns off (screen becomes flat) | "Is the home screen now flat (no 3D)?" |
+| `stereo3d_depth` | with `stereo_depth_per_app`: launch an app with a depth profile; verify correct depth rendering | "Does the app show correct depth?" |
+| `camvideo` | with `camera=1`: record 2 seconds of MJPEG video from each camera via VENC; verify frames written | – |
 | `lock/wake` | POWER: backlight off, then on again | press POWER twice |
 
 **Version-aware:** `kern.osversion` picks 4.2.1 (8C148), 4.1 (8B117), 3.1.3
@@ -147,3 +151,131 @@ Remove `hwtest=` afterwards: the test also runs on every later boot that
 has it.
 Please attach `log.txt` to the issue; the SUMMARY block is what we look at
 first.
+
+## 7. Building and testing on Windows
+
+ios3ds can be built and tested on Windows through several supported environments:
+
+### 7.1 Supported Windows environments
+
+| Environment | Status | Notes |
+|---|---|---|
+| **WSL 2 (Ubuntu/Debian)** | **Recommended** | Full Linux compatibility; QEMU, cross-compilers, all tools work natively |
+| **MSYS2 (MinGW-w64)** | Supported | Native Windows build; needs `pacman -S mingw-w64-x86_64-gcc make python3` |
+| **Cygwin** | Experimental | May work but not regularly tested |
+| **Native Windows (cmd/PowerShell)** | Not supported | No POSIX layer; use WSL or MSYS2 instead |
+
+### 7.2 Quick start on WSL 2 (recommended)
+
+```bash
+# In WSL (Ubuntu 22.04+ or Debian 12+):
+sudo apt update && sudo apt install -y \
+    build-essential python3 python3-venv python3-cryptography \
+    qemu-system-arm mtools dosfstools git
+
+# Clone and build:
+git clone https://github.com/ios3ds/ios3ds.git
+cd ios3ds
+make toolchain
+make fwprep IPSW=/path/to/iPod2,1_4.2.1_8C148_Restore.ipsw
+make sd
+# Copy build/sd/ contents to your SD card
+```
+
+The installer script also works in WSL:
+```bash
+python3 scripts/install.py /path/to/iPod2,1_4.2.1_8C148_Restore.ipsw /mnt/d/SD_CARD_ROOT
+```
+(Replace `/mnt/d/` with your SD card's mount point in WSL.)
+
+### 7.3 Quick start on MSYS2
+
+```bash
+# In MSYS2 terminal (UCRT64 or MINGW64):
+pacman -Syu
+pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-make \
+          python3 python3-pip git \
+          mingw-w64-x86_64-zlib
+
+# Python deps:
+pip install cryptography
+
+# Clone and build:
+git clone https://github.com/ios3ds/ios3ds.git
+cd ios3ds
+make toolchain
+make fwprep IPSW=/path/to/iPod2,1_4.2.1_8C148_Restore.ipsw
+make sd
+```
+
+**Note on MSYS2:** The HFS+ tool (`hfsplus`) must be built from source since no prebuilt Windows binary is provided. The build system will compile it automatically if `gcc` is available.
+
+### 7.4 Running tests on Windows
+
+The test suite has three targets for different Windows scenarios:
+
+```bash
+# Full test suite (needs host C compiler for C unit tests)
+make test
+
+# Python-only tests (no C compiler needed; CI-friendly)
+make test-quick
+
+# Windows-friendly: skips host C compiler tests
+make test-windows
+```
+
+- **`make test`** runs all tests including C unit tests (requires `gcc`/`clang`)
+- **`make test-quick`** runs only Python unit tests (no compiler needed)
+- **`make test-windows`** runs Python tests + submodule tests but skips C compiler tests
+
+The `test-windows` target is the recommended default on MSYS2/WSL when you don't have a host C compiler installed.
+
+#### Environment variables for test control
+
+| Variable | Values | Effect |
+|---|---|---|
+| `IOS3DS_FORCE_HOST_TESTS` | `1`, `true`, `yes`, `on` | Force C compiler tests even if compiler not detected |
+| `IOS3DS_SKIP_HOST_TESTS` | `1`, `true`, `yes`, `on` | Skip C compiler tests even if compiler is available |
+
+Example:
+```bash
+# Force run C tests on Windows if you have gcc installed
+IOS3DS_FORCE_HOST_TESTS=1 make test
+
+# Skip C tests explicitly
+IOS3DS_SKIP_HOST_TESTS=1 make test
+```
+
+### 7.5 QEMU emulator on Windows
+
+**WSL 2:** QEMU runs natively with full performance. Use `make qemu` to build the custom `nintendo3ds` machine, then `make emu` to run.
+
+**MSYS2:** QEMU can be built but has limited functionality. The `nintendo3ds` machine requires Linux KVM/HVF for good performance. For MSYS2, consider:
+- Running QEMU inside WSL instead
+- Using the prebuilt release artifacts (which include `ios3ds.firm` and `ios3ds.3dsx`)
+
+### 7.6 Known Windows-specific issues
+
+1. **Path separators:** The build system uses forward slashes (`/`) internally. MSYS2 handles this transparently. In native Windows paths, use `/mnt/c/...` in WSL or `C:/...` in MSYS2.
+
+2. **Line endings:** Git may convert line endings on Windows. Ensure `.gitattributes` is present (it is in this repo) or configure `core.autocrlf=input`.
+
+3. **HFS+ tool:** No prebuilt Windows binary. Must compile from `src/xpwn-hfsplus` (happens automatically if `gcc`/`clang` is found).
+
+4. **SD card access:** 
+   - WSL: mount with `sudo mount -t drvfs D: /mnt/d` (replace `D:` with your SD card drive letter)
+   - MSYS2: access via `/d/` (replace `d` with drive letter)
+
+5. **Python `cryptography` package:** On MSYS2, install via `pip install cryptography` (not `pacman`). On WSL, `sudo apt install python3-cryptography` is faster.
+
+### 7.7 CI / automated testing on Windows
+
+GitHub Actions runners (Windows) use MSYS2. The CI workflow should use:
+```yaml
+- name: Run tests
+  run: make test-windows
+  shell: msys2 {0}
+```
+
+This skips the host C compiler tests which would fail on the runner without a full MinGW toolchain.

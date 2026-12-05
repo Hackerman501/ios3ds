@@ -22,6 +22,17 @@
 #include "display.h"
 #include "stereo.h"
 
+/* Host stubs for ARM9 functions used by display.c */
+void strlcpy_(char *dst, const char *src, size_t size)
+{
+    if (!size) return;
+    size_t i = 0;
+    for (; i + 1 < size && src[i]; i++) dst[i] = src[i];
+    dst[i] = 0;
+}
+
+void gm_set_forced_class(uint32_t cls) { (void)cls; }
+
 #define VRAM_PA   0x18000000u
 #define VRAM_SIZE 0x600000u
 #define CLCD_PA   0x1FFB0000u

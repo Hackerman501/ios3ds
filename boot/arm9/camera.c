@@ -896,7 +896,6 @@ void camera_init(u32 shim_pa, bool enable, bool self_test)
     video_cam = -1;
     video_file_seq = 0;
     venc_initialised = false;
-    video_enc_buf = NULL;
     if (!enable) {
         log_warn("[cam] disabled in boot.cfg (camera=0): iOS sees no camera\n");
         return;

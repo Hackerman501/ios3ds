@@ -16,6 +16,8 @@
 #   make emu                  boot build/sd.img in the emulator, print the SD log
 #   make kscan                print kernel facts used by docs/research.md
 #   make test                 offline unit tests (no Apple files needed)
+#   make test-quick           Python-only tests (no C compiler needed)
+#   make test-windows         like test but skips host C compiler tests
 #   make release VERSION=v1   release zip of our own builds -> build/release/ (docs/release.md)
 #
 # Nothing Apple-owned is ever written outside build/ (gitignored).
@@ -52,12 +54,12 @@ MKSD_FLAGS += --ios $(IOS) --staging $(STAGING)
 
 USERLAND := tools/ios3ds-diag tools/ios3ds-sample tools/ios3ds-gl tools/ios3ds-input/daemon tools/ios3ds-wifi/daemon tools/ios3ds-wifi/a80211 tools/ios3ds-keychain tools/ios3ds-audio/tone tools/ios3ds-mcu/daemon tools/ios3ds-mcu/gyrotest tools/ios3ds-camera/vcd tools/ios3ds-gps
 
-.PHONY: all help toolchain fwprep firm shim launcher userland music-itdb hfsplus sd sdimg qemu emu kscan test release clean
+.PHONY: all help toolchain fwprep firm shim launcher userland music-itdb hfsplus sd sdimg qemu emu kscan test test-quick test-windows release clean
 
 all: firm
 
 help:
-	@sed -n '3,19p' Makefile | sed 's/^# //'
+	@sed -n '3,21p' Makefile | sed 's/^# //'
 
 toolchain:
 	@scripts/setup-toolchain.sh
@@ -113,6 +115,20 @@ test:
 	$(CC) -Wall -Wextra -O1 -o $(BUILD)/test_n3ds tools/ios3ds-input/tests/test_n3ds.c && $(BUILD)/test_n3ds
 	$(CC) -Wall -Wextra -O1 -Iboot/common -o $(BUILD)/test_als tests/test_als.c -lm && $(BUILD)/test_als
 	$(CC) -Wall -Wextra -O1 -Iboot/common -Iboot/arm9 -o $(BUILD)/test_blkcache tests/test_blkcache.c boot/arm9/blkcache.c && $(BUILD)/test_blkcache
+	$(PYTHON) scripts/check-stub-symbols.py
+
+# test-quick: Python-only tests, no C compiler needed (CI-friendly, Windows-friendly)
+test-quick:
+	$(PYTHON) -m unittest discover -s tests -v
+
+# test-windows: skip host-compiler tests (C tests that need gcc/clang)
+# Runs on Windows (MSYS2/WSL) where a host C compiler may not be available
+test-windows:
+	$(PYTHON) -m unittest discover -s tests -v
+	$(MAKE) -C tools/ios3ds-pica test
+	$(MAKE) -C tools/ios3ds-gl host-test
+	$(MAKE) -C tools/ios3ds-wifi test
+	$(MAKE) -C tools/ios3ds-gps test
 	$(PYTHON) scripts/check-stub-symbols.py
 
 release:

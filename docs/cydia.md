@@ -441,3 +441,243 @@ stable result.
   is a few seconds of background shell work.
 - Substrate is not in launchd daemons (only in SpringBoard and apps): tweaks
   for daemons don't load.
+
+## ios3ds-cydia tools (new in this version)
+
+The `tools/ios3ds-cydia/` directory contains five new utilities that enhance
+Cydia/Substrate support on ios3ds. They are installed into `/usr/libexec/` and
+`/usr/bin/` (via wrapper scripts) on the target image.
+
+### 1. Package Update Notification Daemon (`cydia_update_daemon.py`)
+
+A launch daemon (`com.ios3ds.cydia-updates`) that periodically checks APT
+sources for package updates and notifies the user.
+
+- **Location:** `/usr/libexec/ios3ds-cydia-update-daemon`
+- **Launch daemon:** `/System/Library/LaunchDaemons/com.ios3ds.cydia-updates.plist`
+- **Interval:** 1 hour (3600 seconds), configurable
+- **State/cache:** `/var/mobile/Library/Caches/com.ios3ds.cydia-updates/`
+- **Log:** `/var/log/cydia-updates.log`
+
+**Features:**
+- Runs `apt-get update` and parses `apt-cache policy` for upgradable packages
+- Tracks known updates to avoid duplicate notifications
+- Sends notifications via Darwin notify (picked up by SpringBoard/Cydia UI)
+- Writes detailed update info to JSON for UI consumption
+- Can run once (`--once`) for manual checks
+
+**CLI:**
+```bash
+# Run once and exit
+ios3ds-cydia-updates --once
+
+# Run with custom interval (minimum 300s)
+ios3ds-cydia-updates --interval 1800
+
+# Install as launch daemon (done at build time)
+ios3ds-cydia-updates --install
+
+# Uninstall launch daemon
+ios3ds-cydia-updates --uninstall
+```
+
+### 2. Repository Management (`cydia_repo_manager.py`)
+
+A CLI tool for managing Cydia/APT repositories, replacing the need to manually
+edit `/etc/apt/sources.list.d/` files.
+
+- **Location:** `/usr/libexec/ios3ds-cydia-repo-manager`
+- **Wrapper:** `/usr/bin/ios3ds-cydia-repo`
+
+**Features:**
+- List all configured repositories with status
+- Add/remove repositories
+- Enable/disable repositories (comments out lines)
+- Verify repository accessibility (`apt-get update` test)
+- Refresh package lists
+- Export/import repository configuration as JSON
+- Sync with Cydia's `sources.list` symlink
+
+**CLI:**
+```bash
+# List all repos
+ios3ds-cydia-repo list
+
+# Add a repository
+ios3ds-cydia-repo add "MyRepo" "http://myrepo.example.com/ main"
+
+# Remove a repository
+ios3ds-cydia-repo remove "MyRepo"
+
+# Enable/disable
+ios3ds-cydia-repo enable "MyRepo"
+ios3ds-cydia-repo disable "MyRepo"
+
+# Verify all repos
+ios3ds-cydia-repo verify
+
+# Refresh package lists
+ios3ds-cydia-repo refresh
+
+# Export/import for backup
+ios3ds-cydia-repo export /path/to/repos.json
+ios3ds-cydia-repo import /path/to/repos.json --replace
+```
+
+### 3. Substrate Tweak Compatibility Database (`substrate_compat.py`)
+
+A database of Substrate tweaks and their compatibility with iOS 4.2.1 on
+ios3ds. Comes pre-populated with 20+ well-known tweaks.
+
+- **Location:** `/usr/libexec/ios3ds-substrate-compat`
+- **Wrapper:** `/usr/bin/ios3ds-substrate-compat`
+- **Built-in DB:** `/usr/share/ios3ds/substrate-compat.json`
+- **User DB:** `/var/mobile/Library/Cydia/ios3ds-substrate-compat.json`
+
+**Features:**
+- Query compatibility for any tweak (bundle ID)
+- Search by name, category, compatibility status, author, source
+- Add/update user entries (persisted to user DB)
+- Scan installed packages for tweaks and auto-populate
+- Export/import database
+- Statistics and category/source listings
+
+**Pre-populated tweaks include:**
+- Substrate Safe Mode, TLSFix (pre-installed, compatible)
+- libstatusbar, Activator, Flashlight, SBSettings, OpenNotifier
+- WinterBoard, Cyueue, SBProfiles, 3G Unrestrictor
+- Cylinder, Barrel, Display Recorder, Veency, iFile
+- FolderEnhancer, QuickDo (marked incompatible, require iOS 4.3+/5.0+)
+
+**CLI:**
+```bash
+# Check a specific tweak
+ios3ds-substrate-compat get com.saurik.substrate.safemode
+
+# Search
+ios3ds-substrate-compat search "statusbar"
+ios3ds-substrate-compat search --compatible
+ios3ds-substrate-compat search --category System
+ios3ds-substrate-compat search --incompatible
+
+# Add user entry
+ios3ds-substrate-compat add com.example.tweak "Example Tweak" 1.0 \
+  --compatible --category Utilities --author "Me" --source "MyRepo"
+
+# Scan installed packages for tweaks
+ios3ds-substrate-compat scan
+
+# Show stats
+ios3ds-substrate-compat stats
+```
+
+### 4. Automatic Tweak Conflict Detection (`conflict_detector.py`)
+
+Detects conflicts between installed Substrate tweaks by analyzing:
+- Overlapping DynamicLibraries (same target executables/bundles)
+- Conflicting MobileSubstrate filters
+- File overwrites in dpkg
+- Known incompatible combinations
+
+- **Location:** `/usr/libexec/ios3ds-tweak-conflicts`
+- **Wrapper:** `/usr/bin/ios3ds-tweak-conflicts`
+
+**Detection types:**
+- **File conflicts:** Multiple packages installing the same file (high severity for .dylib/.plist)
+- **Filter overlaps:** Multiple tweaks hooking the same bundle/executable/class
+- **Known incompatibilities:** Hard-coded list of problematic pairs (e.g., SBSettings + OpenNotifier)
+- **Dependency conflicts:** Conflicting version requirements for shared dependencies
+
+**CLI:**
+```bash
+# Full scan (default)
+ios3ds-tweak-conflicts scan
+
+# Specific checks
+ios3ds-tweak-conflicts files
+ios3ds-tweak-conflicts filters
+ios3ds-tweak-conflicts known
+ios3ds-tweak-conflicts deps
+
+# JSON output for scripting
+ios3ds-tweak-conflicts scan --format json
+
+# Save report
+ios3ds-tweak-conflicts scan -o /path/to/report.txt
+```
+
+**Known conflict pairs (pre-configured):**
+- SBSettings + OpenNotifier (both modify status bar)
+- WinterBoard + Cylinder (both hook page transitions)
+- Activator + Barrel (both use gesture recognizers on SpringBoard)
+- 3G Unrestrictor + Veency (both hook CoreTelephony/Network)
+
+### 5. TLSFix Integration for Sandboxed Apps (`tlsfix_integration.py`)
+
+Enhances TLSFix support in sandboxed apps (MobileSafari, App Store apps) by
+managing the `/usr/lib` copies, profile copies, and load command patching.
+
+- **Location:** `/usr/libexec/ios3ds-tlsfix-integration`
+- **Wrapper:** `/usr/bin/ios3ds-tlsfix-integration`
+
+**What it does (at build time and on device):**
+1. Copies `/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate` → `/usr/lib/ios3ds-CydiaSubstrate.dylib`
+2. Copies `/Library/MobileSubstrate/DynamicLibraries/tlsfix.dylib` → `/usr/lib/ios3ds-tlsfix.dylib` with two load command patches:
+   - CydiaSubstrate path: `/Library/Frameworks/...` → `/usr/lib/ios3ds-CydiaSubstrate.dylib`
+   - ConfigurationProfiles path: `/var/mobile/Library/...` → `/usr/lib/ConfigurationProfiles`
+3. Copies `/var/mobile/Library/ConfigurationProfiles/ios3ds-roots.plist` → `/usr/lib/ConfigurationProfiles/ios3ds-roots.plist`
+4. Verifies patches applied correctly
+
+**CLI:**
+```bash
+# Install integration (run at build, or manually)
+ios3ds-tlsfix-integration install
+
+# Verify integration
+ios3ds-tlsfix-integration verify
+
+# Show status
+ios3ds-tlsfix-integration status
+
+# Uninstall
+ios3ds-tlsfix-integration uninstall
+```
+
+**Why this matters:** The sandbox profile for MobileSafari denies access to `/Library` and `/var/mobile/Library/ConfigurationProfiles`. Without these `/usr/lib` copies, TLSFix cannot load in Safari, and HTTPS sites using TLS 1.2/1.3 will fail. The patched dylibs and copied profiles allow TLSFix to work fully in sandboxed apps.
+
+## Build-time integration
+
+The new tools are integrated into the build via `scripts/cydia.py` hooks:
+
+```python
+# In mkrootfs.py, after substrate_setup:
+cydia.setup_daemon(img, hfs, recipe)      # Update notification daemon
+cydia.setup_repos(img, hfs, recipe)       # Repo manager
+cydia.setup_compat(img, hfs, recipe)      # Compat database
+cydia.setup_conflicts(img, hfs, recipe)   # Conflict detector
+cydia.setup_tlsfix(img, hfs, recipe)      # TLSFix integration
+```
+
+These are called automatically when building with Cydia enabled. The tools
+are copied to `/usr/libexec/` and wrapper scripts to `/usr/bin/`, with
+launch daemon plists installed to `/System/Library/LaunchDaemons/`.
+
+To disable individual components, set in recipe.json:
+```json
+{
+  "cydia_daemon": false,
+  "cydia_repos": false,
+  "cydia_compat": false,
+  "cydia_conflicts": false,
+  "cydia_tlsfix_integration": false
+}
+```
+
+Or via environment:
+```bash
+IOS3DS_CYDIA_DAEMON=0
+IOS3DS_CYDIA_REPOS=0
+IOS3DS_CYDIA_COMPAT=0
+IOS3DS_CYDIA_CONFLICTS=0
+IOS3DS_CYDIA_TLSFIX_INTEGRATION=0
+```

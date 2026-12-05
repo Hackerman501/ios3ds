@@ -17,6 +17,9 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import windows  # noqa: E402
+
 QEMU = os.environ.get("IOS3DS_QEMU") or os.path.join(ROOT, "build", "qemu", "b", "qemu-system-arm")
 OUT = os.path.join(ROOT, "build", "emu")
 
@@ -67,6 +70,11 @@ def main():
     global QEMU
     if a.qemu:
         QEMU = a.qemu
+
+    # Warn on non-Linux platforms (QEMU nintendo3ds machine needs Linux)
+    if windows.is_windows() and not windows.is_wsl():
+        print("[run] WARNING: QEMU nintendo3ds machine requires Linux/WSL.", file=sys.stderr)
+        print("[run] On native Windows/MSYS2, use a prebuilt release or run in WSL 2.", file=sys.stderr)
     if a.new3ds:
         os.environ["IOS3DS_NEW3DS"] = "1"
     # a worktree-private QEMU build bundles libslirp next to the binary

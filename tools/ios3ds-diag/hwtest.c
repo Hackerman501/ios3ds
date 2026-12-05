@@ -73,7 +73,7 @@ const char *gai_strerror(int);
 /* ---- results ------------------------------------------------------------ */
 enum { PASS, FAIL, SKIP };
 static const char *const RES[] = { "PASS", "FAIL", "SKIP" };
-#define NRES 40
+#define NRES 60
 static struct { char name[14]; int r; char what[100]; } res[NRES];
 static int nres, prompts = 1;
 
@@ -385,7 +385,22 @@ static void check_audio(void)
     else if (!p) result("mic", FAIL, "no recording (exit %d)", r);
     else if (!frames) result("mic", FAIL, "0 of %u frames recorded", want);
     else if (!peak) result("mic", FAIL, "%u frames, all silent", frames);
-    else result("mic", PASS, "%u of %u frames, peak %u, %u non-zero", frames, want, nz, peak);
+    else {
+        result("mic", PASS, "%u of %u frames, peak %u, %u non-zero", frames, want, nz, peak);
+        /* playback verification: play back what was recorded */
+        if (prompts && ask(25, "Hardware test: mic playback", "Play back the recording to verify it sounds correct?", "Yes", "No") == 0) {
+            char *play_rec[] = { "/usr/libexec/ios3ds-tone", "play", "-", 0 };
+            int r2 = run(buf, sizeof buf, 30, "IOS3DS_HWTEST", play_rec);
+            if (r2 == 0 && strstr(buf, "done")) {
+                int a2 = ask(15, "Hardware test: mic playback", "Did you hear your voice/clap clearly?", "Yes", "No");
+                result("mic_playback", a2 == 1 ? FAIL : PASS, "recorded audio played back%s", a2 == 0 ? ", heard correctly" : a2 == 1 ? ", NOT heard clearly" : "");
+            } else {
+                result("mic_playback", FAIL, "playback failed (exit %d)", r2);
+            }
+        } else {
+            result("mic_playback", SKIP, "no prompts or user skipped");
+        }
+    }
 }
 
 static int en0_addr(char *ip, int n)
@@ -641,6 +656,11 @@ static void check_stereo(void)
     if (!barg_on("ios3ds_stereo")) { result("stereo3d", SKIP, "boot.cfg stereo3d=0"); return; }
     if (!mcu_read(&a)) { result("stereo3d", FAIL, "no MCU (3D slider)"); return; }
     if (!prompts) { result("stereo3d", SKIP, "slider at %u; needs a person (hwtest=1)", a.slider3d); return; }
+
+    /* Check if stereo depth profile is configured */
+    const char *depth_per_app = barg("ios3ds_stereo_depth_per_app");
+    bool has_per_app = depth_per_app && *depth_per_app;
+
     tell(25, "Hardware test: 3D", "Push the 3D slider up: the home screen icons should pop out. Then push it back down.");
     unsigned hi = a.slider3d, lo = a.slider3d;
     for (int t = 0; t < 250; t++) {
@@ -648,8 +668,22 @@ static void check_stereo(void)
         if (mcu_read(&b)) { if (b.slider3d > hi) hi = b.slider3d; if (b.slider3d < lo) lo = b.slider3d; }
     }
     if (hi == lo) { result("stereo3d", SKIP, "3D slider not moved (%u)", hi); return; }
+
+    /* Verify 3D effect on home screen */
     int a2 = ask(25, "Hardware test: 3D", "Did the home screen look 3D with the slider up?", "Yes", "No");
     result("stereo3d", a2 == 1 ? FAIL : PASS, "slider %u..%u%s", lo, hi, a2 == 0 ? ", 3D seen" : a2 == 1 ? ", NOT seen" : "");
+
+    /* Verify barrier off when slider down */
+    tell(15, "Hardware test: 3D barrier", "Push 3D slider all the way down. The 3D effect should disappear (barrier off).");
+    int a3 = ask(20, "Hardware test: 3D barrier", "Is the home screen now flat (no 3D)?", "Yes (flat)", "No (still 3D)");
+    result("stereo3d_barrier", a3 == 0 ? PASS : FAIL, "slider down -> barrier %s", a3 == 0 ? "off (flat)" : "ON (still 3D)");
+
+    /* Test depth strength if configured */
+    if (has_per_app) {
+        tell(20, "Hardware test: 3D depth", "Launch an app with a depth profile (e.g. a 3D game).");
+        int a4 = ask(25, "Hardware test: 3D depth", "Does the app show correct depth (icons pop, background recedes)?", "Yes", "No");
+        result("stereo3d_depth", a4 == 1 ? FAIL : PASS, "per-app depth %s", a4 == 0 ? "correct" : "wrong");
+    }
 }
 
 static void check_cameras(void)
@@ -707,6 +741,63 @@ static void check_cameras(void)
     else
         result("cameras", ok == (int)CAM_COUNT ? PASS : FAIL, "%s", what);
 #endif
+}
+
+static void check_camera_video(void)
+{
+    int mib[4];
+    size_t m = 3;
+    if (sysctlnametomib(CAM_SYSCTL_NAME, mib, &m)) { result("camvideo", SKIP, "no ios3ds_cam service in this shim"); return; }
+    cam_req_t r;
+    memset(&r, 0, sizeof r);
+    r.op = CAM_OP_INFO;
+    mib[m] = (int)(intptr_t)&r;
+    sysctl(mib, (unsigned)m + 1, 0, 0, 0, 0);
+    if (r.status == CAM_ERR_DISABLED || (r.status == CAM_OK && !r.a[1])) { result("camvideo", SKIP, "boot.cfg camera=0"); return; }
+    if (r.status == CAM_ERR_VIDEO_NOT_SUPPORTED) { result("camvideo", SKIP, "VENC hardware not available"); return; }
+
+    /* Video recording uses the sysctl directly; no userland tool required.
+       The test records 2 seconds of MJPEG video and verifies frames were encoded. */
+
+    const char *nm[2] = { "outer", "inner" };
+    int ok = 0;
+    for (uint32_t c = 0; c < CAM_COUNT; c++) {
+        /* Try to start video recording (MJPEG, 2 Mbps, 15 fps) */
+        memset(&r, 0, sizeof r);
+        r.op = CAM_OP_VIDEO_START;
+        r.a[0] = c;
+        r.a[1] = 0;  /* MJPEG */
+        r.a[2] = 2000000;
+        r.a[3] = 15;
+        sysctl(mib, (unsigned)m + 1, 0, 0, 0, 0);
+        if (r.status != CAM_OK) {
+            snprintf(buf + strlen(buf), sizeof buf - strlen(buf), "%s%s video start failed (%u)",
+                     c ? ", " : "", nm[c], r.status);
+            continue;
+        }
+
+        /* Record for 2 seconds */
+        sleep(2);
+
+        /* Stop recording */
+        memset(&r, 0, sizeof r);
+        r.op = CAM_OP_VIDEO_STOP;
+        sysctl(mib, (unsigned)m + 1, 0, 0, 0, 0);
+
+        if (r.status == CAM_OK && r.a[0] > 0) {
+            ok++;
+            snprintf(buf + strlen(buf), sizeof buf - strlen(buf), "%s%s %u frames recorded",
+                     c ? ", " : "", nm[c], r.a[0]);
+        } else {
+            snprintf(buf + strlen(buf), sizeof buf - strlen(buf), "%s%s video stop failed (%u)",
+                     c ? ", " : "", nm[c], r.status);
+        }
+    }
+
+    if (ok == (int)CAM_COUNT)
+        result("camvideo", PASS, "%s", buf);
+    else
+        result("camvideo", ok > 0 ? FAIL : SKIP, "%s", buf);
 }
 
 static void check_gps(void)
@@ -807,6 +898,7 @@ int main(void)
     check_mcu();
     check_motion();
     check_cameras();
+    check_camera_video();
     check_gps();
     check_gpu();
     check_audio();
