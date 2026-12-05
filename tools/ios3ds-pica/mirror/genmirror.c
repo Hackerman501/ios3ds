@@ -244,6 +244,16 @@ static void gl_quad(MVtx *v, float W, float H, float x0, float x1, float y0, flo
    offsets for the shim. They are NaN-ish and never reach the GPU unpatched. */
 static uint32_t shift_word(int i) { return 0x7F100000u + (uint32_t)i; }
 
+/* Bounds-checked copy to prevent buffer overflow */
+#define BCOPY(dst_off, src, sz) \
+    do { \
+        if ((dst_off) + (sz) > GM_BLOB_MAX) { \
+            fprintf(stderr, "genmirror: overflow at off %u + %u > %u\n", (unsigned)(dst_off), (unsigned)(sz), GM_BLOB_MAX); \
+            return 1; \
+        } \
+        memcpy(blob + (dst_off), (src), (sz)); \
+    } while (0)
+
 int main(int argc, char **argv)
 {
     static uint8_t blob[GM_BLOB_MAX];

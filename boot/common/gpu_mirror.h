@@ -185,7 +185,7 @@ _Static_assert(sizeof(gmbox_t) == 256, "gmbox_t layout");
 #define IOS3DS_GM_BLOB_VA 0x808B8000u
 #endif
 #define GM_BLOB_VA        IOS3DS_GM_BLOB_VA
-#define GM_BLOB_MAX       0x8000u
+#define GM_BLOB_MAX       0x10000u
 #define GM_BLOB_MAGIC     0x424D4D47u   /* 'GMMB' */
 #define GM_BLOB_VERSION   5u    /* v5: forced 3D mode lists + shift table */
 
