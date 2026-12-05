@@ -395,7 +395,7 @@ class TestReleasePackaging(unittest.TestCase):
         import mkrelease  # noqa: E402
         srcs = set()
         for pat in mkrelease.SOURCES:
-            srcs.update(os.path.relpath(h, ROOT) for h in
+            srcs.update(os.path.relpath(h, ROOT).replace(os.sep, "/") for h in
                         glob.glob(os.path.join(ROOT, pat)) if os.path.isfile(h))
         mkrelease.missing_imports(srcs)             # raises SystemExit if a module is missing
         for rel in ("scripts/versions.py", "kernel/patchsets/4.1.json",

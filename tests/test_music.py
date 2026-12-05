@@ -165,8 +165,8 @@ class Library(unittest.TestCase):
                 os.makedirs(os.path.dirname(os.path.join(td, n)), exist_ok=True)
                 open(os.path.join(td, n), "w").close()
             files, skipped = music.collect(td)
-            self.assertEqual([os.path.relpath(f, td) for f in files], ["sub/z.M4A", "x.mp3"])
-            self.assertEqual([os.path.relpath(f, td) for f in skipped], ["y.flac"])
+            self.assertEqual([os.path.relpath(f, td).replace(os.sep, "/") for f in files], ["sub/z.M4A", "x.mp3"])
+            self.assertEqual([os.path.relpath(f, td).replace(os.sep, "/") for f in skipped], ["y.flac"])
 
 
 if __name__ == "__main__":
