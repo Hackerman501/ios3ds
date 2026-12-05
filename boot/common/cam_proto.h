@@ -151,7 +151,7 @@ typedef struct {
     uint32_t video_frames;     /* frames encoded since video start */
     uint32_t video_errors;     /* encoding errors */
     uint32_t video_file_seq;   /* sequence for video file naming */
-    uint32_t _pad[9];        /* pad to 192 bytes for future expansion */
+    uint32_t _pad[6];        /* pad to 192 bytes for future expansion */
 } cammbox_t;
 _Static_assert(sizeof(cammbox_t) == 192, "cammbox layout");
 #define CAM_NVARIANTS       6u      /* kernel/shim/cam.c cam_var_*, boot/arm9/camera.c self-test */
