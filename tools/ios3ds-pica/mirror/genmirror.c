@@ -533,6 +533,7 @@ int main(int argc, char **argv)
                 }
             off = (off + 15) & ~15u;
         }
+    }
     h->magic = GM_BLOB_MAGIC;
     h->version = 5;  /* v5: forced 3D mode lists + shift table */
     h->blob_pa = GM_BLOB_PA;
