@@ -200,19 +200,25 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
         nm = objcopy[:-len("objcopy")] + "nm"
         objdump = objcopy[:-len("objcopy")] + "objdump"
         syms = {}
-        stereo_rng = None
+        stereo_poll = False
+        gx_base_literal = None
         gpu_va = None
         for line in subprocess.run([nm, "-S", elf], capture_output=True, text=True).stdout.splitlines():
             parts = line.split()
             if len(parts) == 4 and parts[3] == "shim_stereo_poll":
-                stereo_rng = (int(parts[0], 16), int(parts[0], 16) + int(parts[1], 16))
+                stereo_poll = True
+            elif len(parts) == 4 and parts[3] == "gx_base_literal":
+                gx_base_literal = (int(parts[0], 16), int(parts[1], 16))
         for line in subprocess.run([objdump, "-h", elf], capture_output=True, text=True).stdout.splitlines():
             parts = line.split()
             if len(parts) > 4 and parts[1] == ".gpu":
                 gpu_va = int(parts[3], 16)
-        if not stereo_rng or gpu_va is None:
-            raise SystemExit("gpu3d.bin: shim_stereo_poll / .gpu not found")
-        stereo_rng = (stereo_rng[0] - gpu_va, stereo_rng[1] - gpu_va)
+        if not stereo_poll or gx_base_literal is None or gpu_va is None:
+            raise SystemExit("gpu3d.bin: shim_stereo_poll / gx_base_literal / .gpu not found")
+        literal_va, literal_size = gx_base_literal
+        if literal_size != 4:
+            raise SystemExit("gpu3d.bin: gx_base_literal is not a 32-bit word")
+        gx_base_off = literal_va - gpu_va
         for line in subprocess.run([nm, elf], capture_output=True, text=True).stdout.splitlines():
             parts = line.split()
             if len(parts) == 3 and parts[1] in "Tt":
@@ -222,7 +228,7 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
     if len(blob) > 0x6000 or blob[4:8] != b"SHIM":
         raise SystemExit("bad shim build (%d bytes)" % len(blob))
     build_gpu_bin(outdir, gpu)
-    build_gpu_bin(outdir, stereo_gpu_part(gpu, stereo_rng), "gpu3d.bin")
+    build_gpu_bin(outdir, stereo_gpu_part(gpu, gx_base_off), "gpu3d.bin")
     return blob, syms
 
 
@@ -230,19 +236,21 @@ GX_VA = 0xBFE00000           # kernel/shim/entry.S PDC_VA (PA 0x10400000)
 PDC0_OFF = 0x400
 
 
-def stereo_gpu_part(gpu, rng):
+def stereo_gpu_part(gpu, literal_off):
     """gpu3d.bin's GPU part (stereo3d=1 only): gpu.bin's part with the one
     GX-base literal of kernel/shim/pica_stereo.c moved to PDC0. That file's
     register macro adds the PDC0 offsets to the GX block's base instead of
     PDC0's, so the 2D/3D switch never reached PDC0 (re-log 155 stereo 4).
-    Patching the literal keeps every other byte and address of the part
-    identical, and gpu.bin itself is not touched."""
-    lo, hi = rng
-    hits = [o for o in range(lo, hi - 3, 4) if struct.unpack_from("<I", gpu, o)[0] == GX_VA]
-    if len(hits) != 1:
-        raise SystemExit("gpu3d.bin: expected one GX base literal in shim_stereo_poll, found %d" % len(hits))
+    The linker's gx_base_literal symbol identifies the data word directly;
+    it is not necessarily inside shim_stereo_poll's code range. Patching that
+    word keeps every other byte unchanged, and gpu.bin itself is not touched."""
+    if literal_off < 0 or literal_off & 3 or literal_off + 4 > len(gpu):
+        raise SystemExit("gpu3d.bin: gx_base_literal is outside .gpu")
+    value = struct.unpack_from("<I", gpu, literal_off)[0]
+    if value != GX_VA:
+        raise SystemExit("gpu3d.bin: gx_base_literal is %#x, expected %#x" % (value, GX_VA))
     part = bytearray(gpu)
-    struct.pack_into("<I", part, hits[0], GX_VA + PDC0_OFF)
+    struct.pack_into("<I", part, literal_off, GX_VA + PDC0_OFF)
     return bytes(part)
 
 
