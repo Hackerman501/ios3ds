@@ -6,7 +6,7 @@
 #                 command lists (scripts/mkboot.py puts them into gpu.bin)
 # The library itself is compiled into tools/ios3ds-gl (engine), kernel/shim
 # (driver core) and QEMU (sim/picasim.c); there is nothing to install here.
-ROOT := $(shell cd $(dir $(lastword $(MAKEFILE_LIST)))/../.. && pwd)
+ROOT := $(shell cd $(dir $(lastword $(MAKEFILE_LIST)))/../.. && (pwd -W 2>/dev/null || pwd))
 OUT  := $(ROOT)/build/pica-host
 SRC  := src/pica_cmd.c src/pica_state.c src/pica_tex.c src/pica_ff.c src/pica_drv.c src/pica_dev_host.c sim/picasim.c
 ENC  := src/pica_cmd.c src/pica_state.c src/pica_ff.c
@@ -21,7 +21,7 @@ mirror: $(OUT)/gpumirror.bin
 
 $(OUT)/genmirror: mirror/genmirror.c $(ENC) $(wildcard include/*.h src/*.h) $(ROOT)/boot/common/gpu_mirror.h
 	mkdir -p $(OUT)
-	cc -O2 -g -Wall -Wextra $(INC) $(ENC) mirror/genmirror.c -lm -o $@
+	cc -O2 -g -Wall -Wextra -pipe $(INC) $(ENC) mirror/genmirror.c -lm -o $@
 
 $(OUT)/gpumirror.bin: $(OUT)/genmirror
 	$(OUT)/genmirror $@
@@ -31,18 +31,18 @@ $(OUT)/gpumirror.bin: $(OUT)/genmirror
 $(OUT)/test_mirror: tests/test_mirror.c src/pica_mirror.c src/pica_drv.c src/pica_diag.c sim/picasim.c $(ROOT)/boot/arm9/display.c \
 		$(wildcard include/*.h sim/*.h) $(ROOT)/boot/common/gpu_mirror.h
 	mkdir -p $(OUT)
-	cc -O2 -g -Wall -Wextra -Wno-int-to-pointer-cast $(INC) -I$(ROOT)/boot/arm9 tests/test_mirror.c \
+	cc -O2 -g -Wall -Wextra -Wno-int-to-pointer-cast -pipe $(INC) -I$(ROOT)/boot/arm9 tests/test_mirror.c \
 		src/pica_mirror.c src/pica_drv.c src/pica_diag.c sim/picasim.c $(ROOT)/boot/arm9/display.c -lm -o $@
 
 $(OUT)/test_stereo_copy: tests/test_stereo_copy.c $(ROOT)/boot/arm9/display.c $(ROOT)/boot/common/stereo.h \
 		$(ROOT)/boot/arm9/display.h $(ROOT)/boot/arm9/gpumirror.h
 	mkdir -p $(OUT)
-	cc -O2 -g -Wall -Wextra -Wno-int-to-pointer-cast -Iinclude -I$(ROOT)/boot/common -I$(ROOT)/boot/arm9 tests/test_stereo_copy.c \
+	cc -O2 -g -Wall -Wextra -Wno-int-to-pointer-cast -pipe -Iinclude -I$(ROOT)/boot/common -I$(ROOT)/boot/arm9 tests/test_stereo_copy.c \
 		$(ROOT)/boot/arm9/display.c -o $@
 
 $(OUT)/test_pica: $(SRC) tests/test_pica.c $(wildcard include/*.h sim/*.h src/*.h)
 	mkdir -p $(OUT)
-	cc -O2 -g -Wall -Wextra -Iinclude $(SRC) tests/test_pica.c -lm -o $@
+	cc -O2 -g -Wall -Wextra -pipe -Iinclude $(SRC) tests/test_pica.c -lm -o $@
 
 shader:
 	python3 picasm.py shader/ff.vsh -o src/pica_ff_shader.h --name pica_ff

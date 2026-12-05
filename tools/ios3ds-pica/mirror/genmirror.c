@@ -387,16 +387,16 @@ int main(int argc, char **argv)
         off = (off + bytes + 15) & ~15u;
     }
     /* slider shift table: [k-1][8] IEEE float words of shift/512.
-       Order: BG_L, BG_R, ICONS_L, ICONS_R, FRONT_L, FRONT_R, ALERT_L, ALERT_R.
+       Order matches shift_word indices: eye=0 cls=1..4 (BG,ICONS,FRONT,ALERT), then eye=1 cls=1..4.
        The GPU samples at X + shift (shift in texels). stereo_eye_delta (stereo.h)
        gives delta where out(x) = in(x - delta). So shift = -delta.
-         left eye:  BG delta=-k -> shift=+k, ICONS delta=0 -> shift=0,
-                    FRONT delta=+k -> shift=-k, ALERT delta=+2k -> shift=-2k
-         right eye: BG delta=+k -> shift=-k, ICONS delta=0 -> shift=0,
-                    FRONT delta=-k -> shift=+k, ALERT delta=-2k -> shift=+2k
+         left eye (eye=0):  BG delta=-k -> shift=+k, ICONS delta=0 -> shift=0,
+                            FRONT delta=+k -> shift=-k, ALERT delta=+2k -> shift=-2k
+         right eye (eye=1): BG delta=+k -> shift=-k, ICONS delta=0 -> shift=0,
+                            FRONT delta=-k -> shift=+k, ALERT delta=-2k -> shift=+2k
        (delta in iOS pixels; the GPU uses texcoords 0..512 for 320 pixels) */
     {
-        static const int8_t units[8] = { +1, -1, 0, 0, -1, +1, -2, +2 };
+        static const int8_t units[8] = { +1, 0, -1, -2, -1, 0, +1, +2 };
         uint32_t k, j;
         h->st_shift_tab = off;
         for (k = 1; k <= 4; k++)
@@ -539,16 +539,16 @@ int main(int argc, char **argv)
             }
         }
         /* forced mode shift table: [k-1][8] IEEE float words (4 classes x 2 eyes).
-           Order: BG_L, BG_R, ICONS_L, ICONS_R, FRONT_L, FRONT_R, ALERT_L, ALERT_R.
+           Order matches shift_word indices: eye=0 cls=0..3 (BG,ICONS,FRONT,ALERT), then eye=1 cls=0..3.
            The GPU samples at X + shift (shift in texels). stereo_eye_delta (stereo.h)
            gives delta where out(x) = in(x - delta). So shift = -delta.
-             left eye:  BG delta=-k -> shift=+k, ICONS delta=0 -> shift=0,
-                        FRONT delta=+k -> shift=-k, ALERT delta=+2k -> shift=-2k
-             right eye: BG delta=+k -> shift=-k, ICONS delta=0 -> shift=0,
-                        FRONT delta=-k -> shift=+k, ALERT delta=-2k -> shift=+2k
+             left eye (eye=0):  BG delta=-k -> shift=+k, ICONS delta=0 -> shift=0,
+                                FRONT delta=+k -> shift=-k, ALERT delta=+2k -> shift=-2k
+             right eye (eye=1): BG delta=+k -> shift=-k, ICONS delta=0 -> shift=0,
+                                FRONT delta=-k -> shift=+k, ALERT delta=-2k -> shift=+2k
            (delta in iOS pixels; the GPU uses texcoords 0..512 for 320 pixels) */
         {
-            static const int8_t fc_units[8] = { +1, -1, 0, 0, -1, +1, -2, +2 };
+            static const int8_t fc_units[8] = { +1, 0, -1, -2, -1, 0, +1, +2 };
             uint32_t k, j;
             h->fc_shift_tab = off;
             for (k = 1; k <= 4; k++)
