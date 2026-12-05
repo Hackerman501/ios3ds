@@ -31,6 +31,7 @@
 #include "power.h"
 #include "exthid.h"
 #include "bootcfg.h"
+#include <string.h>
 
 #define CFG9_SDMMCCTL (*(vu16 *)0x10000020u)
 
@@ -505,7 +506,7 @@ static void __attribute__((noreturn)) monitor(const char *phase)
                             }
                             if (!found && cfg.stereo3d == 2) {
                                 /* No profile for this app in forced mode: use default */
-                                display_set_stereo_app_depth(sh->stereo_app_bundle, cfg.stereo_depth);
+                                display_set_stereo_app_depth((const char *)sh->stereo_app_bundle, cfg.stereo_depth);
                             }
                         } else {
                             /* Back to home screen */
@@ -529,12 +530,20 @@ static void __attribute__((noreturn)) monitor(const char *phase)
                 if ((buttons & HID_UP) && !(stereo_cal_last_buttons & HID_UP)) {
                     if (SHARED->stereo_cal_depth < 100) SHARED->stereo_cal_depth += 5;
                     display_set_stereo_depth(SHARED->stereo_cal_depth);
-                    con_line(CON_BOTTOM, 21, CON_WHITE, "Depth: %u%% (shift %d px at max slider)", SHARED->stereo_cal_depth, stereo_depth_k(255, SHARED->stereo_cal_depth));
+                    {
+                        char buf[64];
+                        snprintf(buf, sizeof(buf), "Depth: %u%% (shift %d px at max slider)", SHARED->stereo_cal_depth, stereo_depth_k(255, SHARED->stereo_cal_depth));
+                        con_line(CON_BOTTOM, 21, CON_WHITE, buf);
+                    }
                 }
                 if ((buttons & HID_DOWN) && !(stereo_cal_last_buttons & HID_DOWN)) {
                     if (SHARED->stereo_cal_depth >= 5) SHARED->stereo_cal_depth -= 5;
                     display_set_stereo_depth(SHARED->stereo_cal_depth);
-                    con_line(CON_BOTTOM, 21, CON_WHITE, "Depth: %u%% (shift %d px at max slider)", SHARED->stereo_cal_depth, stereo_depth_k(255, SHARED->stereo_cal_depth));
+                    {
+                        char buf[64];
+                        snprintf(buf, sizeof(buf), "Depth: %u%% (shift %d px at max slider)", SHARED->stereo_cal_depth, stereo_depth_k(255, SHARED->stereo_cal_depth));
+                        con_line(CON_BOTTOM, 21, CON_WHITE, buf);
+                    }
                 }
                 if ((buttons & HID_A) && !(stereo_cal_last_buttons & HID_A)) {
                     /* Save calibration */
@@ -542,7 +551,11 @@ static void __attribute__((noreturn)) monitor(const char *phase)
                     stereo_cal_active = false;
                     SHARED->stereo_cal_mode = 0;
                     log_ok("[stereo] Calibration saved: depth = %u%%\n", cfg.stereo_depth);
-                    con_line(CON_BOTTOM, 20, CON_GREEN, "Calibration saved: %u%%", cfg.stereo_depth);
+                    {
+                        char buf[64];
+                        snprintf(buf, sizeof(buf), "Calibration saved: %u%%", cfg.stereo_depth);
+                        con_line(CON_BOTTOM, 20, CON_GREEN, buf);
+                    }
                 }
                 if ((buttons & HID_B) && !(stereo_cal_last_buttons & HID_B)) {
                     /* Cancel calibration */

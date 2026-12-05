@@ -189,7 +189,7 @@ PM_HOT void pm_begin(pica_mirror_t *m, const pm_frame_t *f)
     uint32_t out_flags = PPF_IN_FMT(PICA_FB_RGBA8) | PPF_OUT_FMT(PICA_FB_RGB8) |
                          (v & GM_VAR_OUT_FLIP ? PPF_FLIP_V : 0);
     m->stereo = f->stereo && b->st_list_bytes[s] && f->top[0] != f->top[1];
-    m->forced = f->stereo && f->forced_class > STC_FLAT && b->fc_list_bytes[s][f->forced_class - 1];
+    m->forced = f->stereo && f->forced_class > 0 && b->fc_list_bytes[s][f->forced_class - 1];
     m->tex_va = (uint8_t *)f->tex_va;
     if (m->forced) {
         list_pa = GM_BLOB_PA + b->fc_list_off[s][f->forced_class - 1];
