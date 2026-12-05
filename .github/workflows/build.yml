@@ -35,7 +35,7 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends python3 gcc libc6-dev make git ca-certificates >/dev/null
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.2.2
         with:
           fetch-depth: 0
       - name: Mark the checkout safe for git (container runs as root)
@@ -50,7 +50,7 @@ jobs:
         run: |
           cat build/boot/VERSION
           ls -l build/boot/ios3ds.firm build/shim/shim.bin build/shim/gpu.bin build/launcher/ios3ds.3dsx
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4.3.3
         with:
           name: firm
           if-no-files-found: error
@@ -64,14 +64,14 @@ jobs:
   userland:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.2.2
       - name: Host packages for the toolchain build
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq clang llvm cmake ninja-build libssl-dev uuid-dev zlib1g-dev >/dev/null
       - name: Restore the armv6 iOS toolchain
         id: tc
-        uses: actions/cache@v4
+        uses: actions/cache@v4.2.0
         with:
           path: build/toolchain
           key: ios-toolchain-${{ runner.os }}-ubuntu-24.04-${{ hashFiles('scripts/build-ios-toolchain.sh', 'scripts/ios-sdk-symbols.json') }}
@@ -86,7 +86,7 @@ jobs:
         run: |
           find build/rootfs-add -type f -exec ls -l {} +
           for f in $(find build/rootfs-add -type f); do build/toolchain/bin/arm-apple-darwin10-otool -hv "$f" | tail -1; done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4.3.3
         with:
           name: rootfs-add
           if-no-files-found: error
@@ -95,7 +95,7 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.2.2
       - name: Host packages
         run: |
           sudo apt-get update -qq
@@ -107,14 +107,14 @@ jobs:
     needs: [firm, userland, test]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.2.2
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4.1.8
         with:
           name: firm
           path: build/
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4.1.8
         with:
           name: rootfs-add
           path: build/rootfs-add/
@@ -145,7 +145,7 @@ jobs:
             echo "Apple-derived file names in the release"; exit 1
           fi
           cat prebuilt/MANIFEST.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4.3.3
         with:
           name: release-zip
           if-no-files-found: error
