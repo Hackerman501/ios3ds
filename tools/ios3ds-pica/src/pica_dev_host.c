@@ -42,7 +42,7 @@ static void p_log(const char *fmt, ...)
     vfprintf(stderr, fmt, ap);
     va_end(ap);
 }
-static const pica_plat_t plat = { p_rd, p_wr, p_copyin, p_copyout, p_sync, p_sync, p_udelay, p_alive, p_log };
+static const pica_plat_t plat = { p_rd, p_wr, p_copyin, p_copyout, p_sync, p_sync, p_udelay, p_alive, p_log, NULL, NULL };
 
 static void up(void)
 {

@@ -130,7 +130,7 @@ static int d_copy(pica_uptr_t a, void *b, uint32_t n) { memcpy(b, (const void *)
 static int d_copyout(const void *a, pica_uptr_t b, uint32_t n) { memcpy((void *)b, a, n); return 0; }
 static void d_udelay(uint32_t us) { (void)us; }
 static int d_alive(uint32_t o) { (void)o; return 1; }
-static const pica_plat_t dplat = { p_rd, p_wr, d_copy, d_copyout, p_sync, p_sync, d_udelay, d_alive, p_log };
+static const pica_plat_t dplat = { p_rd, p_wr, d_copy, d_copyout, p_sync, p_sync, d_udelay, d_alive, p_log, NULL, NULL };
 
 static int run_frame(pica_mirror_t *m, const pm_frame_t *f)
 {
@@ -234,7 +234,7 @@ static void compare_stereo(pica_mirror_t *m, uint32_t k)
                 sample = (int)x - delta < 0 ? 0 : (uint32_t)((int)x - delta);
                 if (sample >= GM_SRC_W) sample = GM_SRC_W - 1;
                 n++;
-                if ((d[0] | d[1] << 8 | d[2] << 16) != (src[y * GM_SRC_W + sample] & 0xFFFFFF)) {
+                if (((uint32_t)d[0] | (uint32_t)d[1] << 8 | (uint32_t)d[2] << 16) != (src[y * GM_SRC_W + sample] & 0xFFFFFF)) {
                     if (!diff) {
                         first = j * FB_STRIDE + i;
                         printf("  DBG k=%u eye=%u x=%u y=%u cls=%d delta=%d sample=%u got=%06x want=%06x\n",
@@ -253,7 +253,7 @@ static void compare_stereo(pica_mirror_t *m, uint32_t k)
             if (!gm_map(1, i, j, &x, &y))
                 continue;
             n++;
-            if ((d[0] | d[1] << 8 | d[2] << 16) != (src[y * GM_SRC_W + x] & 0xFFFFFF)) {
+            if (((uint32_t)d[0] | (uint32_t)d[1] << 8 | (uint32_t)d[2] << 16) != (src[y * GM_SRC_W + x] & 0xFFFFFF)) {
                 if (!diff) first = 0x80000000u + j * FB_STRIDE + i;
                 diff++;
             }

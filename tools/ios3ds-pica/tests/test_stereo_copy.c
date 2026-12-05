@@ -42,7 +42,7 @@ static uint8_t *vram, *clcd, *lcd;
 static int fails, checks, stereo_reqs;
 
 bool blksrv_poll(void) { return false; }
-bool gm_set_stereo(bool on) { stereo_reqs++; return true; }
+bool gm_set_stereo(bool on) { (void)on; stereo_reqs++; return true; }
 void gm_set_shift(u32 k) { (void)k; }
 void mcu_set_3d_led(bool on) { (void)on; }
 void log_color(unsigned color, const char *fmt, ...) { (void)color; (void)fmt; }
@@ -140,8 +140,10 @@ int main(void)
         uint32_t iy = (50 - 20) * 4 / 3, x = i * 4 / 3;
         int xl = (int)x - 4, xr = (int)x + 4;
         uint32_t vl, vr;
-        if (xl < 0) xl = 0; if (xl >= (int)W) xl = W - 1;
-        if (xr < 0) xr = 0; if (xr >= (int)W) xr = W - 1;
+        if (xl < 0) xl = 0;
+        if (xl >= (int)W) xl = W - 1;
+        if (xr < 0) xr = 0;
+        if (xr >= (int)W) xr = W - 1;
         vl = ((uint32_t)xl * 3 + iy * 7) & 0xFFFFFF;
         vr = ((uint32_t)xr * 3 + iy * 7) & 0xFFFFFF;
         CHECK(pixel(TOP0, 50, i) == vl, "front plane left row %u: %06x != %06x",
