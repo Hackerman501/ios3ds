@@ -37,7 +37,7 @@
 #define VENC_IN_BUF_PA      0x024u  /* u32: input buffer physical address (YUV422 frame) */
 #define VENC_IN_BUF_SIZE    0x028u  /* u32: input buffer size */
 #define VENC_OUT_BUF_PA     0x02Cu  /* u32: output ring buffer physical address */
-#define VENC_OUT_BUF_SIZE   0x030u  /* u32: output ring buffer size */
+#define VENC_OUT_BUF_SZREG  0x030u  /* u32: output ring buffer size register */
 #define VENC_OUT_WR         0x034u  /* u32: output buffer write pointer (hardware updates) */
 #define VENC_OUT_RD         0x038u  /* u32: output buffer read pointer (software updates) */
 #define VENC_CROP_X         0x03Cu  /* u16: crop X offset */
@@ -131,7 +131,7 @@ bool venc_configure(u32 width, u32 height, u32 fps, bool h264, u32 bitrate)
     VENC_REG32(VENC_QP) = 28;  /* reasonable default */
 
     VENC_REG32(VENC_OUT_BUF_PA) = venc_out_buf_pa;
-    VENC_REG32(VENC_OUT_BUF_SIZE) = VENC_OUT_BUF_SIZE;
+    VENC_REG32(VENC_OUT_BUF_SZREG) = VENC_OUT_BUF_SIZE;
     VENC_REG32(VENC_OUT_WR) = 0;
     VENC_REG32(VENC_OUT_RD) = 0;
 

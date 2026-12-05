@@ -31,7 +31,6 @@
 #include "cam_dump.h"
 #include "fatfs/ff.h"
 #include "venc.h"
-#include <stdlib.h>
 
 #define BUS_DSI         0           /* i2c.c bus numbers: 0 = 0x10161000, 1 = 0x10144000 */
 #define BUS_3DS         1

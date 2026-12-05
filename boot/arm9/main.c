@@ -31,7 +31,6 @@
 #include "power.h"
 #include "exthid.h"
 #include "bootcfg.h"
-#include <string.h>
 
 #define CFG9_SDMMCCTL (*(vu16 *)0x10000020u)
 

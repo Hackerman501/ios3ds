@@ -237,3 +237,45 @@ int snprintf(char *buf, size_t size, const char *fmt, ...)
     va_end(ap);
     return n;
 }
+
+int strcmp(const char *a, const char *b)
+{
+    while (*a && *a == *b) {
+        a++;
+        b++;
+    }
+    return (u8)*a - (u8)*b;
+}
+
+char *strtok(char *s, const char *delim)
+{
+    static char *last;
+    if (s) last = s;
+    if (!last || !*last) return NULL;
+    s = last;
+    while (*s && strchr(delim, *s)) s++;
+    if (!*s) return last = NULL;
+    last = s + 1;
+    while (*last && !strchr(delim, *last)) last++;
+    if (*last) *last++ = '\0';
+    return s;
+}
+
+/* Simple bump allocator for bare metal (no free support, just linear allocation) */
+#define HEAP_SIZE (64 * 1024)  /* 64 KiB heap */
+static u8 heap[HEAP_SIZE] __attribute__((aligned(8)));
+static size_t heap_ptr = 0;
+
+void *malloc(size_t size)
+{
+    size = (size + 7) & ~7;  /* align to 8 bytes */
+    if (heap_ptr + size > HEAP_SIZE) return NULL;
+    void *ptr = heap + heap_ptr;
+    heap_ptr += size;
+    return ptr;
+}
+
+void free(void *ptr)
+{
+    (void)ptr;  /* no-op for bump allocator */
+}
