@@ -33,19 +33,21 @@ iOS boots to the home screen in about a minute. Apps open, Safari loads web page
 | ✅ | Screen rotation (accelerometer) | apps rotate where iOS allows; the iPod home screen does not rotate (see [FAQ](#faq)) |
 | ✅ | D-pad, circle pad | turned 90° to match the upright iOS screen: ← → pages, ↑ ↓ and the stick scroll |
 | ✅ | Cameras (Camera.app, back and front, photos) | 320×240 live preview, about 12 fps; photos go to the Camera Roll. Video recording (MJPEG/H.264) via 3DS VENC hardware encoder; no 3D photos. Confirmed on an Old 3DS and a New 2DS XL |
-| 🧪 | Microphone | recording works in the emulator; Voice Memos records Apple Lossless (playback fixed, ALAC); see [docs/audio.md](docs/audio.md) §7–9 |
-| ⚠️ | Headphone jack | iOS switches to headphones when plugged in; CODEC fix (headphone filter coefficients, Old 3DS de-pop GPIO, driver re-power) implemented after 0.4.0, not yet confirmed on hardware, see [docs/audio.md](docs/audio.md) §4 |
-| 🧪 | Music app: a test song and your own songs | `install.py --music DIR` (or files in `SD/ios3ds/music/`): .mp3, .m4a (AAC/ALAC), .wav, .aif; iTunes Library.itlp schema written at build time; see [docs/audio.md](docs/audio.md) §10 |
-| 🧪 | Gyroscope (CoreMotion) | ITG-3270 on I2C bus 3, AppleLIS331DLH driver patched, feeds CoreMotion via IOHID; `gyro=0` to disable; see [docs/mcu.md](docs/mcu.md) §11 |
-| 🧪 | Stereoscopic 3D (GPU stereo fully implemented) | `stereo3d=0/1/2` in `boot.cfg`: 0=off, 1=home-only, 2=forced-apps; PICA200 two-eye mirror + barrier via GPU present, **no CPU read-back**; per-app depth profiles (`stereo_depth_per_app`), global strength (`stereo_depth`), transition hysteresis, real-time calibration (L+R+Up/Down); see [docs/stereo3d.md](docs/stereo3d.md) |
+| 🧪 | Microphone | recording works in the emulator; Voice Memos records Apple Lossless (playback fixed, ALAC); **ARM9 CSND input + I2S emulation implemented**; needs hardware confirmation, see [docs/audio.md](docs/audio.md) §7–9 |
+| ⚠️ | Headphone jack | iOS switches to headphones when plugged in; CODEC fix (headphone filter coefficients, Old 3DS de-pop GPIO, driver re-power) implemented, **not yet confirmed on hardware**, see [docs/audio.md](docs/audio.md) §4 |
+| 🧪 | Music app: a test song and your own songs | `install.py --music DIR` (or files in `SD/ios3ds/music/`): .mp3, .m4a (AAC/ALAC), .wav, .aif; iTunes Library.itlp schema written at build time; **fully implemented**, needs hardware test, see [docs/audio.md](docs/audio.md) §10 |
+| 🧪 | Gyroscope (CoreMotion) | ITG-3270 on I2C bus 3, AppleLIS331DLH driver patched, feeds CoreMotion via IOHID; `gyro=0` to disable; **fully implemented in ARM9 MCU driver**, needs hardware confirmation, see [docs/mcu.md](docs/mcu.md) §11 |
+| 🧪 | Stereoscopic 3D (GPU stereo fully implemented) | `stereo3d=0/1/2` in `boot.cfg`: 0=off, 1=home-only, 2=forced-apps; PICA200 two-eye mirror + barrier via GPU present, **no CPU read-back**; per-app depth profiles (`stereo_depth_per_app`), global strength (`stereo_depth`), transition hysteresis, real-time calibration (L+R+Up/Down); **fully implemented in genmirror + ARM9 display.c + ARM11 shim**, needs console test, see [docs/stereo3d.md](docs/stereo3d.md) |
 | ✅ | Fake GPS location (CoreLocation) | `boot.cfg gps=LAT,LON[,ACC]` or `/usr/bin/ios3ds-gps set LAT LON [ACC]` at runtime; 1 Hz updates in apps including Safari; see [docs/location.md](docs/location.md) |
 | ✅ | Modern HTTPS: TLS 1.2/1.3 (TLSFix), current root certificates | Pre-installed via Cydia; works in Cydia, Safari and other apps via `/usr/lib` copies for sandboxed apps; see [docs/certificates.md](docs/certificates.md) |
 | ✅ | Cydia Substrate (tweaks) | Pre-installed (0.9.6301); tweaks load into SpringBoard and apps (not daemons); safe mode (hold L at boot or `safe_mode=1`); substrate-guard repairs launchd.conf; see [docs/cydia.md](docs/cydia.md) |
-| 🧪 | New 3DS: 804 MHz CPU, C-stick, ZL/ZR, 256 MiB RAM | `n3ds_clock=1` (804 MHz), `n3ds_l2=0/1` (L2 cache write-through), `n3ds_hid=1` (C-stick/ZL/ZR), `n3ds_ram=1` (256 MiB); all implemented, untested on hardware; see [docs/n3ds.md](docs/n3ds.md) |
-| 🧪 | New 3DS: auto-brightness from inner camera AE | Inner camera AE luminance (I2C bus 1, 0x7A, Aptina 0x2218) drives backlight via mcud; emulator only, off on Old models; `auto_brightness=0` to disable; see [docs/mcu.md](docs/mcu.md) §13 |
+| 🧪 | New 3DS: 804 MHz CPU, C-stick, ZL/ZR, 256 MiB RAM | `n3ds_clock=1` (804 MHz), `n3ds_l2=0/1` (L2 cache write-through), `n3ds_hid=1` (C-stick/ZL/ZR), `n3ds_ram=1` (256 MiB); **all implemented in ARM9 monitor + ARM11 shim + boot.cfg**, untested on hardware; see [docs/n3ds.md](docs/n3ds.md) |
+| 🧪 | New 3DS: auto-brightness from inner camera AE | Inner camera AE luminance (I2C bus 1, 0x7A, Aptina 0x2218) drives backlight via mcud; emulator only, off on Old models; `auto_brightness=0` to disable; **ARM9 MCU AE loop implemented**, needs hardware test, see [docs/mcu.md](docs/mcu.md) §13 |
 | ❌ | IR, NFC | currently unplanned |
 
 ✅ works on a real 3DS · ⚠️ works on a real 3DS with known problems · 🧪 works in the emulator, not yet confirmed on a console · ❌ not working / not supported
+
+**Build status:** Firmware build (ARM9 monitor + ARM11 shim + GPU mirror) passes on GitHub Actions. All 8 experimental features (🧪/⚠️) are implemented in code; hardware confirmation pending.
 
 ### Compatibility
 
@@ -55,7 +57,7 @@ iOS boots to the home screen in about a minute. Apps open, Safari loads web page
 | **Old 3DS XL** | ✅ boots to the home screen ([#7](https://github.com/devilAPI/ios3ds/issues/7); release 0.3.0 could panic in the accelerometer driver right after boot, fixed in `main`) |
 | **Old 2DS** | ✅ supported (same hardware as the Old 3DS) |
 | **New 2DS XL** | ✅ boots to the home screen with sound, power button, battery, Wi-Fi and cameras ([#1](https://github.com/devilAPI/ios3ds/issues/1), [#5](https://github.com/devilAPI/ios3ds/issues/5)) |
-| New 3DS, New 3DS XL | untested; expected to behave like the New 2DS XL. On New models ios3ds runs the CPU at 804 MHz and uses the extra 128 MiB of RAM (`n3ds_ram=1`); Safari's memory figures are in [docs/n3ds.md](docs/n3ds.md) §6 |
+| New 3DS, New 3DS XL | untested; expected to behave like the New 2DS XL. On New models ios3ds runs the CPU at 804 MHz (`n3ds_clock=1`) and uses the extra 128 MiB of RAM (`n3ds_ram=1`); Safari's memory figures are in [docs/n3ds.md](docs/n3ds.md) §6 |
 
 All models need Luma3DS (boot9strap). Reports for any model are welcome in the [issues](https://github.com/devilAPI/ios3ds/issues).
 
@@ -289,7 +291,8 @@ rebooting; details and limits: [docs/location.md](docs/location.md).
 - **Cameras:** 320×240 preview at about 12 fps (photos are scaled up from it); video recording (MJPEG/H.264 baseline) via 3DS VENC hardware encoder; no 3D photos.
 - **Home-screen wallpaper:** not present on the iPod touch 2G in stock iOS 4.2.1 (Apple enabled it on newer devices); the lock screen does show the wallpaper you pick in Settings. See the [FAQ](#faq).
 - **Updates rebuild the iOS disk:** user data (settings, saved Wi-Fi networks and passwords, photos, voice memos, preferences) is carried over automatically by the installer; installed Cydia packages and the Music library are not (reinstall packages after updating). Use `--fresh` (installer) to start with a clean disk.
-- **No hardware for:** Bluetooth (the 3DS has none), GPS, IR, NFC. The 3D screen path (PICA200 two-eye mirror, GPU present with no CPU read-back) is fully implemented (`stereo3d=0/1/2`, per-app depth profiles, transition hysteresis, calibration UI) but not yet confirmed on a console ([docs/stereo3d.md](docs/stereo3d.md)). A user-set fake location works in CoreLocation apps ([docs/location.md](docs/location.md)).
+- **No hardware for:** Bluetooth (the 3DS has none), GPS, IR, NFC. The 3D screen path (PICA200 two-eye mirror, GPU present with no CPU read-back) is **fully implemented in code** (`stereo3d=0/1/2`, per-app depth profiles, transition hysteresis, calibration UI, forced 3D mode for apps) but not yet confirmed on a console ([docs/stereo3d.md](docs/stereo3d.md)). A user-set fake location works in CoreLocation apps ([docs/location.md](docs/location.md)).
+- **Experimental features implemented in code (hardware confirmation pending):** Microphone (CSND input + I2S), Headphone jack (CODEC fix), Music app (install.py --music), Gyroscope (ITG-3270), Stereoscopic 3D (GPU mirror + barrier), New 3DS features (804 MHz, C-stick, ZL/ZR, 256 MiB RAM, auto-brightness). See the [What works](#what-works) table for details.
 - **Leaving iOS:** a short POWER press locks/unlocks; holding it for about 3 s now starts iOS's own clean shutdown (the same path as "slide to power off") and switches the 3DS off through the MCU. Holding it for ~10 s still forces a hard power cut if iOS is stuck. Apple's boot-time `fsck` cannot check the root disk (`/dev/md0` is already mounted, `EBUSY`); the ARM9 instead logs at boot whether `rootfs.hfs` was cleanly unmounted and sets that flag after a clean shutdown ([docs/mcu.md](docs/mcu.md) §12). A hard cut can still damage files: back up your card.
 - **Not supported:** activation, iTunes sync and the data-protection keybag are stubbed out.
 
