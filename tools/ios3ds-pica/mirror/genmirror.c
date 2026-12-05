@@ -70,7 +70,7 @@ static void quad(MVtx *v, float W, float H, float q0, float q1, float r0, float 
            Unit 0 carries the (possibly shifted) colour sample; unit 1 reads the
            depth stamp at the output pixel and must never be shifted. */
         v[i].t0[0] = (X + shift) / (float)GM_TEX_W;
-        v[i].t0[1] = ((float)GM_TEX_H - Y + shift) / (float)GM_TEX_H;
+        v[i].t0[1] = ((float)GM_TEX_H - Y) / (float)GM_TEX_H;
         v[i].t1[0] = X / (float)GM_TEX_W;
         v[i].t1[1] = ((float)GM_TEX_H - Y) / (float)GM_TEX_H;
         v[i].fog = 1.0f;
@@ -318,7 +318,10 @@ int main(int argc, char **argv)
     for (i = 0; i < 2; i++) {
         uint32_t bytes, k, n, eye, cls, vp;
         pica_cmd_t c;
-        const uint32_t magic[3] = { SA_BG, SA_FRONT, SA_ALERT };
+        /* 4 depth classes: BG, ICONS (convergence), FRONT, ALERT.
+           cls=0: baseline pass (no alpha test, shift=0)
+           cls=1: BG, cls=2: ICONS, cls=3: FRONT, cls=4: ALERT */
+        const uint32_t magic[4] = { SA_BG, SA_ICONS, SA_FRONT, SA_ALERT };
         uint32_t pa = GM_BLOB_PA + st_vtx_off[i];
         Pass top = { GM_RT_TOP_PA, GM_RT_W, GM_RT_TOP_H, GM_TEX_PLACEHOLDER, GM_TEX_W, GM_TEX_H, 3, 0, 6, 0, 0 };
 
@@ -337,11 +340,11 @@ int main(int argc, char **argv)
         }
 
         for (eye = 0; eye < 2; eye++) {
-            for (cls = 0; cls < 4; cls++) {
+            for (cls = 0; cls < 5; cls++) {  /* 0=baseline, 1=BG, 2=ICONS, 3=FRONT, 4=ALERT */
                 Pass p = top;
                 p.rt_pa = eye ? GM_SCR_PA : GM_RT_TOP_PA;
                 p.alpha_ref = cls ? magic[cls - 1] : 0;
-                p.shift_word = cls ? shift_word(eye * 3 + cls - 1) : 0;
+                p.shift_word = cls ? shift_word(eye * 4 + cls - 1) : 0;
                 emit_pass(&c, &p);
             }
         }
@@ -366,7 +369,7 @@ int main(int argc, char **argv)
                 if (n < 4) h->st_tex_patch[i][n] = off + k * 4;
                 n++;
             }
-            for (vp = 0; vp < 6; vp++)
+            for (vp = 0; vp < 8; vp++)
                 if (w == shift_word(vp))
                     h->st_shift_off[i][vp] = off + k * 4;
         }
@@ -374,24 +377,30 @@ int main(int argc, char **argv)
             fprintf(stderr, "genmirror: stereo texture address found %u times in list %u\n", n, i);
             return 1;
         }
-        for (vp = 0; vp < 6; vp++)
+        for (vp = 0; vp < 8; vp++)
             if (!h->st_shift_off[i][vp]) {
                 fprintf(stderr, "genmirror: stereo shift %u missing in list %u\n", vp, i);
                 return 1;
             }
         off = (off + bytes + 15) & ~15u;
     }
-    /* slider shift table: [k-1][6] IEEE float words of shift/512, in the same
-       order as st_shift_off (BG/FRONT/ALERT per eye): out(x) = in(x-delta),
-       so left = +k/-k/-2k and right = -k/+k/+2k. The shim copies one word
-       into each pass's texture matrix. */
+    /* slider shift table: [k-1][8] IEEE float words of shift/512.
+       Order: BG_L, BG_R, ICONS_L, ICONS_R, FRONT_L, FRONT_R, ALERT_L, ALERT_R.
+       The GPU samples at X + shift (shift in texels). stereo_eye_delta (stereo.h)
+       gives delta where out(x) = in(x - delta). So shift = -delta.
+         left eye:  BG delta=-k -> shift=+k, ICONS delta=0 -> shift=0,
+                    FRONT delta=+k -> shift=-k, ALERT delta=+2k -> shift=-2k
+         right eye: BG delta=+k -> shift=-k, ICONS delta=0 -> shift=0,
+                    FRONT delta=-k -> shift=+k, ALERT delta=-2k -> shift=+2k
+       (delta in iOS pixels; the GPU uses texcoords 0..512 for 320 pixels) */
     {
-        static const int8_t units[6] = { 1, -1, -2, -1, 1, 2 };
+        static const int8_t units[8] = { +1, -1, 0, 0, -1, +1, -2, +2 };
         uint32_t k, j;
         h->st_shift_tab = off;
         for (k = 1; k <= 4; k++)
-            for (j = 0; j < 6; j++) {
+            for (j = 0; j < 8; j++) {
                 float f = (float)(units[j] * (int)k) / (float)GM_TEX_W;
+                fprintf(stderr, "  shift table k=%u j=%u: %+d iOS px -> f=%f\n", k, j, units[j] * (int)k, f);
                 memcpy(blob + off, &f, 4);
                 off += 4;
             }
@@ -529,9 +538,15 @@ int main(int argc, char **argv)
         }
         /* forced mode shift table: [k-1][8] IEEE float words (4 classes x 2 eyes).
            Order: BG_L, BG_R, ICONS_L, ICONS_R, FRONT_L, FRONT_R, ALERT_L, ALERT_R.
-           Units: BG=+1, ICONS=0, FRONT=-1, ALERT=-2 (out(x) = in(x - delta)). */
+           The GPU samples at X + shift (shift in texels). stereo_eye_delta (stereo.h)
+           gives delta where out(x) = in(x - delta). So shift = -delta.
+             left eye:  BG delta=-k -> shift=+k, ICONS delta=0 -> shift=0,
+                        FRONT delta=+k -> shift=-k, ALERT delta=+2k -> shift=-2k
+             right eye: BG delta=+k -> shift=-k, ICONS delta=0 -> shift=0,
+                        FRONT delta=-k -> shift=+k, ALERT delta=-2k -> shift=+2k
+           (delta in iOS pixels; the GPU uses texcoords 0..512 for 320 pixels) */
         {
-            static const int8_t fc_units[8] = { 1, -1, 0, 0, -1, 1, -2, 2 };
+            static const int8_t fc_units[8] = { +1, -1, 0, 0, -1, +1, -2, +2 };
             uint32_t k, j;
             h->fc_shift_tab = off;
             for (k = 1; k <= 4; k++)

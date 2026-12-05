@@ -211,15 +211,16 @@ typedef struct {
                                                            address word (PA >> 3), to render elsewhere */
     uint32_t tex_patch[2];                              /* blob offsets of list[n]'s texture address word */
     /* v4: two-eye mirror lists, one per sampling variant. Each list draws a
-       baseline pass (delta 0) and three class passes per eye (BG, FRONT,
+       baseline pass (delta 0) and four class passes per eye (BG, ICONS, FRONT,
        ALERT) selected with the PICA200's alpha test on the *unshifted* stamp.
-       st_shift_off[v][eye*3+class] points at the uniform word holding the
+       st_shift_off[v][eye*4+class] points at the uniform word holding the
        shifted texture coordinate; the shim patches it from st_shift_tab for
        the current slider k (no floating point in the kernel). */
     uint32_t st_list_off[2], st_list_bytes[2];
-    uint32_t st_shift_off[2][6];
-    uint32_t st_shift_tab;                              /* blob offset: [k-1][6] IEEE float words,
-                                                           in st_shift_off order */
+    uint32_t st_shift_off[2][8];
+    uint32_t st_shift_tab;                              /* blob offset: [k-1][8] IEEE float words,
+                                                           in st_shift_off order: BG_L, BG_R, ICONS_L, ICONS_R,
+                                                           FRONT_L, FRONT_R, ALERT_L, ALERT_R */
     uint32_t st_tex_patch[2][4];                        /* texture-address words in each stereo list
                                                            (two units x two program emissions) */
     uint32_t st_pad_off;                                /* blob offset: [60][16] uint32 tiled word
@@ -235,7 +236,7 @@ typedef struct {
     uint32_t fc_shift_tab;           /* blob offset: [k-1][8] IEEE float words (4 classes x 2 eyes) */
     uint32_t _r[1];
 } gm_blob_t;
-_Static_assert(sizeof(gm_blob_t) == 192 + 64 + 64 + 32 + 4, "gm_blob_t layout");
+_Static_assert(sizeof(gm_blob_t) == 192 + 64 + 80 + 32 + 4, "gm_blob_t layout");
 
 /*
  * The pixel mapping of the CPU copy (boot/arm9/display.c), as one function:

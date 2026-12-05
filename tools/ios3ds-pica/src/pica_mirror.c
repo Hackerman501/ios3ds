@@ -7,6 +7,8 @@
  */
 #include "pica_mirror.h"
 #include "pica_regs.h"
+#include <string.h>
+#include <stdio.h>
 
 /* The shim builds this file at -Os (the GPU part is close to its 32 KiB
    limit); the frame path is the one part that benefits from -O2. */
@@ -64,9 +66,11 @@ int pm_init(pica_mirror_t *m, const pm_plat_t *p, void *blob, uint32_t blob_pa, 
     return 0;
 }
 
-/* Point the six per-class passes of a stereo list at the current slider's
+/* Point the eight per-class passes of a stereo list at the current slider's
    texture-coordinate shifts. genmirror stores one IEEE word per pass and k,
-   so the kernel part needs no floating point and no class arithmetic. */
+   so the kernel part needs no floating point and no class arithmetic.
+   4 depth classes × 2 eyes = 8 shifts per k. Order: BG_L, BG_R, ICONS_L,
+   ICONS_R, FRONT_L, FRONT_R, ALERT_L, ALERT_R. */
 static void stereo_shifts(pica_mirror_t *m, uint32_t v, uint32_t k)
 {
     const gm_blob_t *b = (const gm_blob_t *)m->blob;
@@ -74,9 +78,12 @@ static void stereo_shifts(pica_mirror_t *m, uint32_t v, uint32_t k)
     uint32_t j;
     if (k < 1) k = 1;
     if (k > 4) k = 4;
-    for (j = 0; j < 6; j++) {
+    for (j = 0; j < 8; j++) {
         uint32_t *w = (uint32_t *)(m->blob + b->st_shift_off[v][j]);
-        *w = tab[(k - 1) * 6 + j];
+        float f;
+        memcpy(&f, &tab[(k - 1) * 8 + j], 4);
+        fprintf(stderr, "  stereo_shifts v=%u k=%u j=%u: writing f=%f at off=%u\n", v, k, j, f, b->st_shift_off[v][j]);
+        *w = tab[(k - 1) * 8 + j];
         m->p->to_gpu(w, 4);
     }
 }

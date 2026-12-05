@@ -14,6 +14,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0
+#endif
 #include "pica_mirror.h"
 #include "pica_drv.h"
 #include "pica_diag.h"
@@ -46,6 +49,7 @@ void gm_set_forced_class(uint32_t cls) { (void)cls; }
 #define TOP1 0x18400000u
 #define BOT0 0x18346500u
 #define BOT1 0x18446500u
+#define FB_STRIDE 240u           /* framebuffer column stride (rows per column) */
 
 static PicaSim sim;
 static uint8_t *vram, *blob, *arena, *drv_arena;
@@ -153,7 +157,7 @@ static int compare_with_cpu(pica_mirror_t *m, int mode, const char *name)
 {
     static uint8_t cpu[FB_HI - FB_LO];
     vu32 *clcd = (vu32 *)(uintptr_t)CLCD_PA;
-    pm_frame_t f = { VRAM_PA, (uint32_t)mode, 2, { TOP0, TOP1 }, { BOT0, BOT1 } };
+    pm_frame_t f = { VRAM_PA, (uint32_t)mode, 2, { TOP0, TOP1 }, { BOT0, BOT1 }, 0, 0, 0, NULL };
     uint32_t i, diff = 0, first = 0;
 
     memset(vram + (FB_LO - VRAM_PA), 0, FB_HI - FB_LO);
@@ -206,7 +210,7 @@ static void stereo_picture(void)
    on the same grid the ARM9's host test uses. */
 static void compare_stereo(pica_mirror_t *m, uint32_t k)
 {
-    pm_frame_t f = { VRAM_PA, 1, 2, { TOP0, TOP1 }, { BOT0, BOT1 }, 1, k, arena + (TEX_PA - ARENA_PA) };
+    pm_frame_t f = { VRAM_PA, 1, 2, { TOP0, TOP1 }, { BOT0, BOT1 }, 1, 0, k, arena + (TEX_PA - ARENA_PA) };
     const uint32_t *src = (const uint32_t *)vram;
     uint32_t diff = 0, first = 0, n = 0;
     uint32_t sx, sy;
@@ -222,7 +226,7 @@ static void compare_stereo(pica_mirror_t *m, uint32_t k)
             for (uint32_t i = 0; i < GM_RT_W; i += 7) {
                 uint32_t x, y, sample;
                 int cls, delta;
-                uint8_t *d = vram + ((eye ? TOP1 : TOP0) - VRAM_PA) + (j * GM_RT_W + i) * 3;
+                uint8_t *d = vram + ((eye ? TOP1 : TOP0) - VRAM_PA) + (j * FB_STRIDE + i) * 3;
                 if (!gm_map(0, i, j, &x, &y))
                     continue;
                 cls = stereo_class_of((uint8_t)(src[y * GM_SRC_W + x] >> 24));
@@ -232,8 +236,8 @@ static void compare_stereo(pica_mirror_t *m, uint32_t k)
                 n++;
                 if ((d[0] | d[1] << 8 | d[2] << 16) != (src[y * GM_SRC_W + sample] & 0xFFFFFF)) {
                     if (!diff) {
-                        first = j * GM_RT_W + i;
-                        if (getenv("STDBG")) printf("  DBG k=%u eye=%u x=%u y=%u cls=%d delta=%d sample=%u got=%06x want=%06x\n",
+                        first = j * FB_STRIDE + i;
+                        printf("  DBG k=%u eye=%u x=%u y=%u cls=%d delta=%d sample=%u got=%06x want=%06x\n",
                                k, eye, x, y, cls, delta, sample,
                                d[0] | d[1] << 8 | d[2] << 16, src[y * GM_SRC_W + sample] & 0xFFFFFF);
                     }
@@ -245,12 +249,12 @@ static void compare_stereo(pica_mirror_t *m, uint32_t k)
     for (uint32_t i = 14; i < 227; i += 7)
         for (uint32_t j = 0; j < GM_RT_BOT_H; j += 11) {
             uint32_t x, y;
-            uint8_t *d = vram + (BOT0 - VRAM_PA) + (j * GM_RT_W + i) * 3;
+            uint8_t *d = vram + (BOT0 - VRAM_PA) + (j * FB_STRIDE + i) * 3;
             if (!gm_map(1, i, j, &x, &y))
                 continue;
             n++;
             if ((d[0] | d[1] << 8 | d[2] << 16) != (src[y * GM_SRC_W + x] & 0xFFFFFF)) {
-                if (!diff) first = 0x80000000u + j * GM_RT_W + i;
+                if (!diff) first = 0x80000000u + j * FB_STRIDE + i;
                 diff++;
             }
         }
@@ -362,7 +366,7 @@ int main(int argc, char **argv)
        reverses each screen's framebuffer rows */
     {
         static uint8_t ref[GM_TOP_FB_BYTES + GM_BOT_FB_BYTES];
-        pm_frame_t f = { VRAM_PA, 1, 1, { TOP0, TOP0 }, { BOT0, BOT0 } };
+        pm_frame_t f = { VRAM_PA, 1, 1, { TOP0, TOP0 }, { BOT0, BOT0 }, 0, 0, 0, NULL };
         memcpy(ref, vram + (TOP0 - VRAM_PA), sizeof ref);
         m.variant = GM_VAR_OUT_FLIP;
         CHECK(run_frame(&m, &f) == PM_DONE, "flip frame");
@@ -409,7 +413,7 @@ int main(int argc, char **argv)
 
     /* 5. timeouts are reported, not waited for (the model complains about the address: expected) */
     {
-        pm_frame_t f = { VRAM_PA, 1, 1, { TOP0, TOP0 }, { BOT0, BOT0 } };
+        pm_frame_t f = { VRAM_PA, 1, 1, { TOP0, TOP0 }, { BOT0, BOT0 }, 0, 0, 0, NULL };
         pica_mirror_t t = m;
         uint32_t r;
         t.list_pa[0] = 0x30000000;              /* the model cannot reach it: no end marker */
