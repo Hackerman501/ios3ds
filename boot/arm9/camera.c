@@ -31,6 +31,7 @@
 #include "cam_dump.h"
 #include "fatfs/ff.h"
 #include "venc.h"
+#include <stdlib.h>
 
 #define BUS_DSI         0           /* i2c.c bus numbers: 0 = 0x10161000, 1 = 0x10144000 */
 #define BUS_3DS         1
@@ -709,7 +710,7 @@ static void video_close_file(void)
 /* Encode and write one frame from the shim's newest buffer */
 static bool video_encode_and_write(void)
 {
-    if (!video_active || video_cam < 0 || video_cam >= CAM_COUNT) return false;
+    if (!video_active || video_cam < 0 || video_cam >= (int)CAM_COUNT) return false;
     if (!box || box->newest >= CAM_NBUF || !box->buf_pa[box->newest]) return false;
 
     /* Get the newest frame from shim buffers */
@@ -817,6 +818,7 @@ static void video_stop(void)
     while (video_encode_and_write()) { }
 
     video_close_file();
+    video_venc_shutdown();  /* free encoding buffer and reset VENC */
     video_active = false;
     video_cam = -1;
     box->video_state = VID_ST_OFF;

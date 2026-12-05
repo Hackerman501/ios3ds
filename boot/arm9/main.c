@@ -497,7 +497,7 @@ static void __attribute__((noreturn)) monitor(const char *phase)
                                 if (colon) {
                                     *colon = '\0';
                                     u32 depth = parse_u32(colon + 1, NULL);
-                                    if (depth <= 100 && strcmp(token, sh->stereo_app_bundle) == 0) {
+                                    if (depth <= 100 && strcmp(token, (const char *)sh->stereo_app_bundle) == 0) {
                                         display_set_stereo_app_depth(token, depth);
                                         found = true;
                                     }
