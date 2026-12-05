@@ -43,6 +43,7 @@ void parse_bootcfg(char *txt)
     cfg.auto_brightness = 1;
     cfg.wifi_led = 1;
     cfg.stereo_depth = STEREO_DEPTH_DEFAULT;
+    cfg.stereo_depth_per_app[0] = '\0';
 
     static const struct { const char *k; u32 *v; } nums[] = {
         { "kernel_pa", &cfg.kernel_pa }, { "entry_pa", &cfg.entry_pa },
@@ -65,7 +66,7 @@ void parse_bootcfg(char *txt)
         { "mic", &cfg.mic }, { "hp_route", &cfg.hp_route }, { "hp_codec", &cfg.hp_codec }, { "camera", &cfg.camera }, { "cam_test", &cfg.cam_test },
         { "n3ds_clock", &cfg.n3ds_clock }, { "n3ds_l2", &cfg.n3ds_l2 }, { "n3ds_hid", &cfg.n3ds_hid },
         { "n3ds_ram", &cfg.n3ds_ram }, { "auto_brightness", &cfg.auto_brightness },
-        { "stereo3d", &cfg.stereo3d }, { "stereo_depth", &cfg.stereo_depth }, { "safe_mode", &cfg.safe_mode },
+        { "stereo3d", &cfg.stereo3d }, { "stereo_depth", &cfg.stereo_depth }, { "stereo_depth_per_app", &cfg.stereo_depth_per_app }, { "safe_mode", &cfg.safe_mode },
         { "diag", &cfg.diag }, { "ioprof", &cfg.ioprof }, { "log_ts", &cfg.log_ts },
         { "hwtest", &cfg.hwtest },
     };
@@ -115,6 +116,9 @@ void parse_bootcfg(char *txt)
                     known = true;
                 } else if (!strncmp(key, "gps", 4)) {
                     strlcpy_(cfg.gps, val, sizeof(cfg.gps));
+                    known = true;
+                } else if (!strncmp(key, "stereo_depth_per_app", 20)) {
+                    strlcpy_(cfg.stereo_depth_per_app, val, sizeof(cfg.stereo_depth_per_app));
                     known = true;
                 } else if (!strncmp(key, "rtc_offset", 11)) {
                     cfg.rtc_offset = *val == '-' ? -(int32_t)parse_u32(val + 1, NULL)

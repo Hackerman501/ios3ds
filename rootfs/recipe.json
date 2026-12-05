@@ -386,6 +386,8 @@
    "capabilities": {
     "still-camera": true,
     "front-facing-camera": true,
+    "video-camera": true,
+    "hd-video-capture": false,
     "encode-aac": false
    }
   }

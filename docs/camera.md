@@ -450,11 +450,12 @@ with earlier app cycles the first touch can still land in Spotlight under
 | Contiguous frame buffers | 128 MiB XNU, arena already wired (12 MiB then, 10 MiB now); failed at START | 256 MiB (`n3ds_ram=1`), succeeded | **the difference**; now reserved from the arena on both |
 
 ## 8. Not done
-- **Video recording**: Camera.app's video switch needs `video-camera` and an
-  H.264 encoder; the iPod touch 2G has none (no `VideoEncoders` for H.264, no
-  hardware), so the capability stays off.
 - Focus, exposure, white balance and flash requests are accepted and ignored
   (the sensors run their own auto exposure/white balance).
 - Mirrored front preview (section 4; the sensor's own x-flip could do it).
 - The third (outer right) camera and 3D photos.
 - VGA stills (section 6).
+- H.264 video encoding (currently MJPEG only; the 3DS VENC hardware supports
+  H.264 baseline but the MP4 container muxing is not yet implemented).
+- Video recording on hardware (tested in QEMU only; VENC register map needs
+  hardware verification).

@@ -33,6 +33,12 @@ static bool stereo_cfg, stereo_hw, stereo_no_shim, stereo_warned;
 static bool stereo_want;                    /* a stamped home frame with the slider up */
 static u32 stereo_slider;
 static u32 stereo_depth = STEREO_DEPTH_DEFAULT; /* boot.cfg stereo_depth, 0..100 % */
+static u32 stereo_mode = 0;                 /* 0=off, 1=home-only, 2=forced-apps */
+static u32 stereo_last_app_depth = 0;       /* depth for current app (from per-app profile) */
+static char stereo_current_bundle[64];      /* current app bundle ID */
+static bool stereo_in_transition = false;   /* currently in app/home transition */
+static u32 stereo_transition_frames = 0;    /* frames in current transition */
+static u32 stereo_transition_hold = 0;      /* frames to hold 3D during transition */
 /* Transitions (folder, app zoom, switcher, page swipe) mix stamped home
    frames with flat or half-drawn ones. Flipping PDC0/the barrier on every
    probe would flicker, so the decision has hysteresis: 3D starts after
@@ -46,6 +52,8 @@ static u32 st_home_run, st_flat_run, st_holds;
 
 static int stereo_k(void)
 {
+    if (stereo_mode == 2 && stereo_last_app_depth > 0)
+        return stereo_depth_k(stereo_slider, stereo_last_app_depth);
     return stereo_depth_k(stereo_slider, stereo_depth);
 }
 
@@ -95,6 +103,40 @@ void display_set_stereo(bool on, u32 slider)
             stereo_hw = false;
             logp("[monitor] stereo 3D: back to 2D, parallax barrier off\n");
         }
+    }
+}
+
+void display_set_stereo_mode(u32 mode)
+{
+    if (mode > 2) mode = 2;
+    stereo_mode = mode;
+    logp("[stereo] mode set to %u (0=off, 1=home-only, 2=forced-apps)\n", stereo_mode);
+}
+
+void display_set_stereo_app_depth(const char *bundle_id, u32 depth)
+{
+    if (bundle_id && bundle_id[0] && depth <= 100) {
+        strlcpy_(stereo_current_bundle, bundle_id, sizeof(stereo_current_bundle));
+        stereo_last_app_depth = depth;
+        logp("[stereo] app depth profile: %s -> %u%%\n", bundle_id, depth);
+    }
+}
+
+void display_stereo_transition_start(bool entering_app)
+{
+    stereo_in_transition = true;
+    stereo_transition_frames = 0;
+    stereo_transition_hold = entering_app ? 15 : 10; /* hold 3D longer when entering app */
+    logp("[stereo] transition start: %s, hold %u frames\n", entering_app ? "app launch" : "home return", stereo_transition_hold);
+}
+
+void display_stereo_transition_end(void)
+{
+    if (stereo_in_transition) {
+        logp("[stereo] transition end after %u frames\n", stereo_transition_frames);
+        stereo_in_transition = false;
+        stereo_transition_frames = 0;
+        stereo_transition_hold = 0;
     }
 }
 
@@ -171,33 +213,77 @@ static bool stereo_is_home(const u8 *src, u32 w, u32 h, u32 stride)
    with the slider up selects the two-eye path. With the mirror running the
    PICA200 builds both eyes (pica_mirror.c); without it the ARM9 copy does.
    Everything else - an app's flat frame, slider down, flag off - leaves the
-   mirror drawing the ordinary one-eye picture and the barrier closed. */
+   mirror drawing the ordinary one-eye picture and the barrier closed.
+
+   stereo3d=2 (forced 3D): allows 3D in apps using per-app depth profiles.
+   The frame is treated as having a uniform depth class based on the app's
+   profile, or a default if none is configured. */
 bool display_stereo_probe(u32 regs_pa)
 {
     bool want = false;
+    bool is_home = false;
+
     if (stereo_cfg && stereo_k() > 0 && !stereo_no_shim &&
         mode != SCREEN_BOTTOM && top_fb[1] && top_fb[1] != top_fb[0] && regs_pa) {
         vu32 *r = (vu32 *)regs_pa;
         u32 w = r[0x30 / 4] >> 16 & 0x1FF, h = r[0x30 / 4] & 0x1FF;
         u32 stride = r[0x28 / 4] * 4;
-        want = w && h && stride && stereo_is_home((const u8 *)(uintptr_t)r[0x24 / 4], w, h, stride);
-        if (want) {
-            st_flat_run = 0;
-            if (st_home_run < ST_ON_PROBES)
-                st_home_run++;
-            if (!stereo_want && st_home_run < ST_ON_PROBES)
-                want = false;               /* not yet: one home probe in a transition */
-        } else {
-            st_home_run = 0;
-            if (stereo_want && ++st_flat_run <= ST_HOLD_PROBES) {
-                want = true;                /* hold 3D through a short flat stretch */
-                if (st_flat_run == 1)
-                    st_holds++;
+
+        if (w && h && stride) {
+            const u8 *src = (const u8 *)(uintptr_t)r[0x24 / 4];
+            is_home = stereo_is_home(src, w, h, stride);
+
+            if (stereo_mode == 2) {
+                /* stereo3d=2: forced 3D in apps using per-app depth */
+                want = true;
+                if (is_home) {
+                    /* Home screen: use normal stamped depth */
+                    st_flat_run = 0;
+                    if (st_home_run < ST_ON_PROBES)
+                        st_home_run++;
+                    if (!stereo_want && st_home_run < ST_ON_PROBES)
+                        want = false;
+                } else {
+                    /* App frame: use per-app depth or default */
+                    if (stereo_last_app_depth == 0 && stereo_depth > 0) {
+                        /* Fall back to global depth if no per-app profile */
+                    }
+                    /* In forced mode, we don't use hysteresis the same way */
+                    st_home_run = 0;
+                }
+            } else {
+                /* stereo3d=1: normal home-only 3D */
+                if (is_home) {
+                    want = true;
+                    st_flat_run = 0;
+                    if (st_home_run < ST_ON_PROBES)
+                        st_home_run++;
+                    if (!stereo_want && st_home_run < ST_ON_PROBES)
+                        want = false;
+                } else {
+                    st_home_run = 0;
+                    if (stereo_want && ++st_flat_run <= ST_HOLD_PROBES) {
+                        want = true;                /* hold 3D through a short flat stretch */
+                        if (st_flat_run == 1)
+                            st_holds++;
+                    }
+                }
             }
         }
     } else {
         st_home_run = st_flat_run = 0;
     }
+
+    /* Transition handling: extend 3D hold during app/home transitions */
+    if (stereo_in_transition) {
+        stereo_transition_frames++;
+        if (stereo_transition_frames < stereo_transition_hold) {
+            want = true;  /* Keep 3D active during transition */
+        } else {
+            display_stereo_transition_end();
+        }
+    }
+
     if (want != stereo_want) {
         if (want) {
             if (!gm_set_stereo(true)) {
@@ -217,8 +303,11 @@ bool display_stereo_probe(u32 regs_pa)
     if (stereo_want && !stereo_hw) {
         stereo_barrier(true);
         stereo_hw = true;
-        log_ok("[monitor] stereo 3D: both eyes from the stamped home frame, parallax barrier on "
-               "(slider %u, depth %u%%, shift %d px)\n", stereo_slider, stereo_depth, stereo_k());
+        u32 log_depth = is_home ? stereo_depth : stereo_last_app_depth;
+        log_ok("[monitor] stereo 3D: both eyes %s, parallax barrier on "
+               "(slider %u, depth %u%%, shift %d px)\n",
+               is_home ? "from the stamped home frame" : "forced for app frame",
+               stereo_slider, log_depth, stereo_k());
     } else if (!stereo_want && stereo_hw) {
         stereo_barrier(false);
         stereo_hw = false;

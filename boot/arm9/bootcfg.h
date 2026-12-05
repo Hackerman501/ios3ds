@@ -44,9 +44,10 @@ typedef struct {
     u32 n3ds_ram;        /* New 3DS: 1 = XNU gets the 128 MiB FCRAM extension too (256 MiB) */
     u32 auto_brightness; /* New 3DS: 0 = never sample ambient light / never change the backlight */
     u32 safe_mode;       /* 1 = boot-arg ios3ds_safe=1: no Substrate tweaks (also: hold L while loading) */
-    u32 stereo3d;        /* 1 = experimental stereoscopic 3D home screen (docs/stereo3d.md) */
+    u32 stereo3d;        /* 0 = off, 1 = experimental stereoscopic 3D home screen, 2 = forced 3D in apps (docs/stereo3d.md) */
     u32 hwtest;          /* 1 = one-boot hardware test with prompts, 2 = automatic checks only (boot-arg ios3ds_hwtest=, docs/real-hardware.md) */
-    u32 stereo_depth;    /* stereo3d=1: depth strength 0..100 % of the slider shift (default 100) */
+    u32 stereo_depth;    /* stereo3d!=0: depth strength 0..100 % of the slider shift (default 100) */
+    char stereo_depth_per_app[256]; /* stereo3d!=0: per-app depth profiles, comma-separated "bundle_id:depth,..." (0..100) */
     u32 nloads;
     char load_path[4][64];
     u32 load_pa[4];

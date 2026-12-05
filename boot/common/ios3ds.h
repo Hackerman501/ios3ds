@@ -123,6 +123,11 @@ typedef struct {
     u32 n3ds_periph_hz;     /* measured MPCore PERIPHCLK (timers), Hz */
     u32 n3ds_l2_aux, n3ds_l2_ctrl, n3ds_l2_id;
     u32 cal_state, cal_a11;
+    /* Stereo 3D calibration and app tracking */
+    u32 stereo_cal_mode;    /* 0=off, 1=calibration active */
+    u32 stereo_cal_depth;   /* current calibration depth 0..100 */
+    char stereo_app_bundle[64]; /* current app bundle ID from SpringBoard */
+    u32 stereo_app_changed; /* sequence counter, increments on app change */
     /* ARM11 -> ARM9 text log ring (single producer = ARM11) */
     u32 log_head;
     char log_buf[SHARED_LOG_SIZE];

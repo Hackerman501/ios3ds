@@ -385,6 +385,9 @@ static void __attribute__((noreturn)) monitor(const char *phase)
     u32 tick = 0;
     bool l1_seen = false;
     u32 *l1 = cfg.top_pa ? (u32 *)cfg.top_pa : NULL;
+    /* Stereo calibration UI state */
+    static bool stereo_cal_active = false;
+    static u32 stereo_cal_last_buttons = 0;
 
     log_color(CON_GREY, "[monitor] %s - ARM9 stays here forwarding logs.\n", phase);
     clk_start();
@@ -996,14 +999,30 @@ void a9_main(int argc, char **argv)
     audio_set_hp_route(cfg.hp_route != 0);
     camera_init(cfg.shim_pa, cfg.camera != 0, cfg.cam_test != 0);   /* docs/camera.md */
     if (cfg.stereo3d) {
-        /* The GPU mirror stays on: with the slider down it copies the screen
-           exactly as with stereo3d=0, and with the slider up its two-eye lists
-           build both eyes on the PICA200 (docs/stereo3d.md). The ARM9 two-eye
-           copy is only a fallback when the mirror stops. */
-        log_color(CON_YELLOW, "[stereo] stereo3d=1: GPU display mirror stays on; the PICA200 builds both eyes with the slider up\n");
+        const char *mode_str = cfg.stereo3d == 2 ? "forced 3D in apps" : "home screen only";
+        log_color(CON_YELLOW, "[stereo] stereo3d=%u (%s): GPU display mirror stays on; the PICA200 builds both eyes with the slider up\n",
+                  cfg.stereo3d, mode_str);
+        display_set_stereo_mode(cfg.stereo3d);
         display_set_stereo_depth(cfg.stereo_depth);
         logp("[stereo] depth strength %u%% (boot.cfg stereo_depth, 0..100): shift %d px at slider max\n",
              cfg.stereo_depth > 100 ? 100u : cfg.stereo_depth, stereo_depth_k(255, cfg.stereo_depth));
+
+        /* Parse per-app depth profiles from boot.cfg */
+        if (cfg.stereo_depth_per_app[0]) {
+            char *profiles = cfg.stereo_depth_per_app;
+            char *token = strtok(profiles, ",");
+            while (token) {
+                char *colon = strchr(token, ':');
+                if (colon) {
+                    *colon = '\0';
+                    u32 depth = parse_u32(colon + 1, NULL);
+                    if (depth <= 100) {
+                        logp("[stereo] per-app profile: %s -> %u%%\n", token, depth);
+                    }
+                }
+                token = strtok(NULL, ",");
+            }
+        }
     }
     if (cfg.shim_pa) {              /* GPU display mirror mailbox (gpu_mirror.h), before XNU */
         u32 g[7] = { cfg.gpu, cfg.gpu_mirror, cfg.gpu_vbl_div, cfg.gpu_spin_us, cfg.gpu_clk, cfg.gpu_diag, cfg.ca_gpu };

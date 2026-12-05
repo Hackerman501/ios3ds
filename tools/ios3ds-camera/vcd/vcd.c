@@ -662,6 +662,32 @@ static OSStatus stream_start(FigObj o)
     return 0;
 }
 
+static OSStatus stream_video_start(FigObj o)
+{
+    Stream *s = st(o);
+    if (s->invalidated) return kFigInvalidated;
+    if (!s->running) return kFigParamErr;  /* preview must be running first */
+    lg("stream %u: video start%s", s->cam, s->video_running ? " (already recording)" : "");
+    if (!s->video_running) {
+        s->video_running = 1;
+        if (pthread_create(&s->video_thread, NULL, video_thread, (void *)o) != 0) {
+            s->video_running = 0;
+            return kFigParamErr;
+        }
+    }
+    return 0;
+}
+
+static OSStatus stream_video_stop(FigObj o)
+{
+    Stream *s = st(o);
+    if (!s->video_running) return 0;
+    lg("stream %u: video stop", s->cam);
+    s->video_running = 0;
+    pthread_join(s->video_thread, NULL);
+    return 0;
+}
+
 /* StreamStopped only for a stream that ran (Celestial stops both streams of
    a device, and Apple's plug-in posts nothing for one that was not started) */
 static OSStatus stream_stop(FigObj o)
@@ -764,6 +790,7 @@ static const FigBaseClass stream_base = {
     1, sizeof(Stream), 0, stream_invalidate, stream_finalize, 0, stream_copy, stream_set, 0,
 };
 static const FigStreamClass stream_class = { 1, stream_start, stream_stop };
+static const FigStreamClass stream_video_class = { 1, stream_video_start, stream_video_stop };
 static const FigVTable stream_vt = { 0, &stream_base, &stream_class };
 
 static OSStatus stream_create(FigObj dev, uint32_t cam, FigObj *out)
@@ -802,6 +829,29 @@ static OSStatus stream_create(FigObj dev, uint32_t cam, FigObj *out)
     CFArrayAppendValue(fa, f);
     CFRelease(f);
     s->formats = fa;
+
+    /* Add video format (MJPEG) to supported formats */
+    s->video_fmt = make_video_fmt(0, CAM_W, CAM_H);  /* MJPEG */
+    if (s->video_fmt) {
+        f = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, &kCFTypeDictionaryKeyCallBacks,
+                                      &kCFTypeDictionaryValueCallBacks);
+        CFDictionarySetValue(f, F.kSFFormatDescription, s->video_fmt);
+        n = num(15);
+        CFDictionarySetValue(f, F.kSFMaxFps, n);
+        CFRelease(n);
+        n = num(1);
+        CFDictionarySetValue(f, F.kSFScale, n);
+        CFRelease(n);
+        CFDictionarySetValue(f, F.kSFBinned, kCFBooleanFalse);
+        CFDictionarySetValue(f, F.kVideoCodec, CFStringCreateWithCString(kCFAllocatorDefault, "mjpeg", kCFStringEncodingUTF8));
+        fa = CFArrayCreateMutable(kCFAllocatorDefault, 0, &kCFTypeArrayCallBacks);
+        CFArrayAppendValue(fa, f);
+        CFRelease(f);
+        /* Append video format to existing formats array */
+        CFArrayAppendValue(s->formats, fa);
+        CFRelease(fa);
+    }
+
     s->props = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, &kCFTypeDictionaryKeyCallBacks,
                                          &kCFTypeDictionaryValueCallBacks);
     add_prop(s->props, F.kBufferQueue, F.kTypeBufferQueue, F.kRO);
@@ -814,6 +864,19 @@ static OSStatus stream_create(FigObj dev, uint32_t cam, FigObj *out)
     add_prop(s->props, F.kMaxFps, F.kTypeNumber, F.kRW);
     add_prop(s->props, F.kPortType, F.kTypeString, F.kRO);
     add_prop(s->props, F.kStillNow, F.kTypeBool, F.kWO);
+    /* Video recording properties */
+    add_prop(s->props, F.kVideoCodec, F.kTypeString, F.kRW);
+    add_prop(s->props, F.kVideoBitrate, F.kTypeNumber, F.kRW);
+    add_prop(s->props, F.kVideoKeyFrameInterval, F.kTypeNumber, F.kRW);
+
+    /* Create video buffer queue */
+    if ((e = F.BufQueueCreate(kCFAllocatorDefault, 0, F.BufQueueCallbacks(), &s->video_bufq)) != 0) {
+        CFRelease(o);
+        return e;
+    }
+    add_prop(s->props, CFStringCreateWithCString(kCFAllocatorDefault, "VideoBufferQueue", kCFStringEncodingUTF8),
+             F.kTypeBufferQueue, F.kRO);
+
     *out = o;
     return 0;
 }

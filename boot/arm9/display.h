@@ -26,5 +26,12 @@ void display_stereo_stats(u32 *rebuilt, u32 *skipped);
 void display_set_stereo_depth(u32 depth);
 /* transitions where 3D was held through a short flat stretch (hysteresis) */
 u32 display_stereo_holds(void);
+/* stereo3d mode: 0=off, 1=home-only, 2=forced-apps */
+void display_set_stereo_mode(u32 mode);
+/* per-app depth profile: set depth for current app bundle ID */
+void display_set_stereo_app_depth(const char *bundle_id, u32 depth);
+/* transition handling: notify start/end of app launch/home return */
+void display_stereo_transition_start(bool entering_app);
+void display_stereo_transition_end(void);
 /* called with blksrv_poll() every few columns of a CPU copy */
 void display_set_poll(void (*fn)(void));
