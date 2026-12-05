@@ -185,6 +185,45 @@ stereo3d=1: GPU part ... gpu3d.bin`), else `gpu.bin` as before. This is the
 first build whose 3D switch writes the real PDC0 timing/format registers on
 a console: see the hardware checklist in the re-log.
 
+### 4.4 Stereo3D modes: home-only vs forced-apps
+
+`stereo3d` in `boot.cfg` now accepts three values:
+
+| Value | Mode | Behaviour |
+|---|---|---|
+| 0 | off | Flat display, normal GPU mirror (default) |
+| 1 | home-only | Stereoscopic 3D only on the home screen; apps are flat |
+| 2 | forced-apps | Stereoscopic 3D on home screen **and** in apps that opt in via per-app depth profile |
+
+Mode 2 (`forced-apps`) keeps the PDC0 3D mode and parallax barrier active while an app with a configured depth profile is running. The depth used is the per-app profile value (see §4.5), not the global `stereo_depth`. This is useful for apps that draw 3D content (games, 3D viewers) where you want the barrier to stay on.
+
+The mode is set at boot by the ARM9 (`display_set_stereo_mode()` in `boot/arm9/display.c`) and can be changed at runtime via the `ios3ds-mcud` daemon if needed.
+
+### 4.5 Per-app depth profiles: `stereo_depth_per_app`
+
+`stereo_depth_per_app` in `boot.cfg` lets you configure depth strength per app bundle ID. Format: comma-separated `bundle_id:depth` pairs, where depth is 0..100 (percentage of the slider's maximum shift).
+
+Example:
+```cfg
+stereo_depth_per_app=com.apple.mobileipod:50,com.apple.mobilesafari:80,com.yourcompany.game3d:100
+```
+
+- When `stereo3d=2` (forced-apps) and the current app has a profile, that depth is used instead of the global `stereo_depth`.
+- When `stereo3d=1` (home-only), per-app profiles are ignored (apps are always flat).
+- Profiles are parsed at boot (`boot/arm9/main.c`) and logged as `[stereo] per-app profile: bundle_id -> N%`.
+- The ARM9 applies the profile when the app becomes frontmost (`display_set_stereo_app_depth()`), and reverts to the global setting on home screen return.
+
+### 4.6 Transition handling (hysteresis)
+
+Switching between the home screen and an app involves animation frames that are neither fully home nor fully app (folder open/close, app zoom, switcher). Flipping PDC0/the barrier on every frame would flicker. The ARM9 now uses hysteresis:
+
+- **Entering an app**: 3D is held for 15 frames after the transition starts (`display_stereo_transition_start(true)`). If the app has a depth profile (mode 2), 3D continues; otherwise it goes flat.
+- **Returning to home**: 3D is held for 10 frames (`display_stereo_transition_start(false)`), giving the home screen time to re-establish its class map.
+- While `stereo_in_transition` is true, the ARM9 continues the last known 3D mode. The transition ends explicitly via `display_stereo_transition_end()` (called from the GPU mirror when it detects a stable home/app frame).
+- Logs: `[stereo] transition start: app launch|home return, hold N frames` and `[stereo] transition end after N frames`.
+
+This prevents flicker during folder animations, app zoom, page swipes, and the app switcher.
+
 ## 5. Real hardware: the two-eye mirror and the display registers
 
 **GPU mirror** (`tools/ios3ds-pica/mirror/genmirror.c`,

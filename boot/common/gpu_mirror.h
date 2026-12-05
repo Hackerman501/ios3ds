@@ -222,9 +222,16 @@ typedef struct {
     uint32_t st_pad_off;                                /* blob offset: [60][16] uint32 tiled word
                                                            offsets: 8 (source edge pixel, dest tile
                                                            base) pairs for the stereo texture padding */
+    /* v5: forced 3D mode (stereo3d=2) - uniform shift for apps without class maps.
+       One list per variant per forced depth class (BG=1, ICONS=2, FRONT=3, ALERT=4).
+       Each list has 2 passes (left/right eye) + bottom flat. */
+    uint32_t fc_list_off[2][4];      /* [variant][class-1] */
+    uint32_t fc_list_bytes[2][4];
+    uint32_t fc_shift_off[2][4][2];  /* [variant][class-1][eye] */
+    uint32_t fc_tex_patch[2][4][2];  /* [variant][class-1][eye*2] */
     uint32_t _r[1];
 } gm_blob_t;
-_Static_assert(sizeof(gm_blob_t) == 192, "gm_blob_t layout");
+_Static_assert(sizeof(gm_blob_t) == 192 + 64 + 64 + 64, "gm_blob_t layout");
 
 /*
  * The pixel mapping of the CPU copy (boot/arm9/display.c), as one function:

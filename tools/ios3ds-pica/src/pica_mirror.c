@@ -52,6 +52,14 @@ int pm_init(pica_mirror_t *m, const pm_plat_t *p, void *blob, uint32_t blob_pa, 
                 *w = tex_pa >> 3;
                 p->to_gpu(w, 4);
             }
+        /* v5: forced 3D mode texture patches */
+        if (b->fc_list_bytes[i][0])
+            for (uint32_t fc = 0; fc < 4; fc++)
+                for (uint32_t j = 0; j < 2; j++) {
+                    w = (uint32_t *)((uint8_t *)blob + b->fc_tex_patch[i][fc][j]);
+                    *w = tex_pa >> 3;
+                    p->to_gpu(w, 4);
+                }
     }
     m->tex_pa = tex_pa;
     return 0;

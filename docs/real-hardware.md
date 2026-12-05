@@ -131,7 +131,7 @@ screen as an alert:
 | `buttons` | A B X Y L R and the D-pad seen in the input ring | press them |
 | `volume`, `home` | volume slider range, HOME press counter | move / press |
 | `brightness` | iOS brightness reached the LCD backlight PWM (mcubox `backlight`) | – |
-| `stereo3d` | only with `stereo3d=1`: 3D slider range, then "did it look 3D?" | slider + answer |
+| `stereo3d` | with `stereo3d=1/2`: 3D slider range, then "did it look 3D?"; with `stereo3d=2` and `stereo_depth_per_app`, test an app with a profile (e.g. a 3D game) | slider + answer; app test for mode 2 |
 | `lock/wake` | POWER: backlight off, then on again | press POWER twice |
 
 **Version-aware:** `kern.osversion` picks 4.2.1 (8C148), 4.1 (8B117), 3.1.3

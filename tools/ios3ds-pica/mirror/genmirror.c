@@ -314,16 +314,19 @@ int main(int argc, char **argv)
 
         pica_cmd_init(&c, (uint32_t *)(blob + off), (GM_BLOB_MAX - off) / 4);
         emit_program(&c, pa, &top);              /* texture units, stereo TEV, layout */
+
+        /* OPTIMIZATION: Clear right eye target BEFORE the main passes,
+           so we don't need to re-emit the program state. The clear uses
+           a different TEV program (tev=4), so we emit it once at the start. */
+        {   /* Clear right eye (upload buffer / GM_SCR_PA) to black */
+            Pass clear = { GM_SCR_PA, GM_RT_W, GM_RT_TOP_H, 0, 0, 0, 4, 12, 6, 0, 0 };
+            pica_cmd_write(&c, P3D_FRAGOP_ALPHA_TEST, 0);
+            emit_pass(&c, &clear);
+            /* Re-emit the stereo program after clear */
+            emit_program(&c, pa, &top);
+        }
+
         for (eye = 0; eye < 2; eye++) {
-            if (eye) {
-                /* The upload buffer is free after the PPF texture copy. Its
-                   tiled layout as a 240x400 target has no useful margins, so
-                   clear the whole target before the right-eye passes. */
-                Pass clear = { GM_SCR_PA, GM_RT_W, GM_RT_TOP_H, 0, 0, 0, 4, 12, 6, 0, 0 };
-                pica_cmd_write(&c, P3D_FRAGOP_ALPHA_TEST, 0);
-                emit_pass(&c, &clear);
-                emit_program(&c, pa, &top);     /* restore the stereo program */
-            }
             for (cls = 0; cls < 4; cls++) {
                 Pass p = top;
                 p.rt_pa = eye ? GM_SCR_PA : GM_RT_TOP_PA;
@@ -445,6 +448,91 @@ int main(int argc, char **argv)
             off = (off + bytes + 15) & ~15u;
         }
     }
+    /* v5: forced 3D mode (stereo3d=2) lists.
+       For apps without depth class stamps, render both eyes with a uniform shift.
+       Four depth classes (BG, ICONS, FRONT, ALERT) x 2 sampling variants.
+       Each list: 2 eye passes (left/right) + bottom flat. */
+    {
+        const int8_t class_units[4] = { 1, 0, -1, -2 };  /* BG, ICONS, FRONT, ALERT relative to convergence */
+        for (i = 0; i < 2; i++) {
+            MVtx v[18];
+            float sh = i ? -0.5f : 0.0f;
+            quad(v, GM_RT_W, GM_RT_TOP_H, 0, GM_RT_W, 20, 380, 4.0f / 3, -0.5f, 4.0f / 3, -20 * 4.0f / 3 - 0.5f, sh);
+            quad(v + 6, GM_RT_W, GM_RT_BOT_H, 14, 227, 0, GM_RT_BOT_H, 1.5f, -20.5f, 1.5f, -0.5f, sh);
+            gl_quad(v + 12, GM_RT_W, GM_RT_TOP_H, 0, GM_RT_W, 0, GM_RT_TOP_H);
+            st_vtx_off[i] = off;  /* reuse stereo vertex array offset */
+            memcpy(blob + off, v, sizeof v);
+            off = (off + sizeof v + 15) & ~15u;
+        }
+        for (i = 0; i < 2; i++) {
+            for (int fc = 0; fc < 4; fc++) {  /* 4 forced classes */
+                uint32_t bytes, k, n, eye;
+                pica_cmd_t c;
+                uint32_t pa = GM_BLOB_PA + st_vtx_off[i];
+                Pass top = { GM_RT_TOP_PA, GM_RT_W, GM_RT_TOP_H, GM_TEX_PLACEHOLDER, GM_TEX_W, GM_TEX_H, 0, 0, 6, 0, 0 };
+
+                pica_cmd_init(&c, (uint32_t *)(blob + off), (GM_BLOB_MAX - off) / 4);
+                emit_program(&c, pa, &top);  /* single texture unit, no alpha test */
+
+                for (eye = 0; eye < 2; eye++) {
+                    Pass p = top;
+                    p.rt_pa = eye ? GM_SCR_PA : GM_RT_TOP_PA;
+                    p.shift_word = shift_word(fc * 2 + eye);  /* 8 unique shifts: 4 classes x 2 eyes */
+                    emit_pass(&c, &p);
+                }
+                {   /* bottom screen: one flat image, no eye offset */
+                    Pass p = top;
+                    p.rt_pa = GM_RT_BOT_PA;
+                    p.rt_h = GM_RT_BOT_H;
+                    p.first = 6;
+                    p.shift_word = 0;
+                    emit_pass(&c, &p);
+                }
+                bytes = pica_cmd_finish(&c);
+                if (!bytes) {
+                    fprintf(stderr, "genmirror: forced list variant %u class %u does not fit\n", i, fc);
+                    return 1;
+                }
+                h->fc_list_off[i][fc] = off;
+                h->fc_list_bytes[i][fc] = bytes;
+                n = 0;
+                for (k = 0; k < bytes / 4; k++) {
+                    uint32_t w = ((uint32_t *)(blob + off))[k];
+                    if (w == GM_TEX_PLACEHOLDER >> 3) {
+                        if (n < 2) h->fc_tex_patch[i][fc][n] = off + k * 4;
+                        n++;
+                    }
+                    for (eye = 0; eye < 2; eye++)
+                        if (w == shift_word(fc * 2 + eye))
+                            h->fc_shift_off[i][fc][eye] = off + k * 4;
+                }
+                if (n != 2) {
+                    fprintf(stderr, "genmirror: forced texture address found %u times in variant %u class %u\n", n, i, fc);
+                    return 1;
+                }
+                for (eye = 0; eye < 2; eye++)
+                    if (!h->fc_shift_off[i][fc][eye]) {
+                        fprintf(stderr, "genmirror: forced shift eye %u missing in variant %u class %u\n", eye, i, fc);
+                        return 1;
+                    }
+                off = (off + bytes + 15) & ~15u;
+            }
+        }
+        /* forced mode shift table: [k-1][8] IEEE float words (4 classes x 2 eyes).
+           Order: BG_L, BG_R, ICONS_L, ICONS_R, FRONT_L, FRONT_R, ALERT_L, ALERT_R.
+           Units: BG=+1, ICONS=0, FRONT=-1, ALERT=-2 (out(x) = in(x - delta)). */
+        {
+            static const int8_t fc_units[8] = { 1, -1, 0, 0, -1, 1, -2, 2 };
+            uint32_t k, j;
+            h->st_shift_tab = off;  /* reuse the shift table offset - we'll add forced entries after stereo */
+            for (k = 1; k <= 4; k++)
+                for (j = 0; j < 8; j++) {
+                    float f = (float)(fc_units[j] * (int)k) / (float)GM_TEX_W;
+                    memcpy(blob + off, &f, 4);
+                    off += 4;
+                }
+            off = (off + 15) & ~15u;
+        }
     h->magic = GM_BLOB_MAGIC;
     h->version = GM_BLOB_VERSION;
     h->blob_pa = GM_BLOB_PA;

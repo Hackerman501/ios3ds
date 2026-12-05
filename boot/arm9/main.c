@@ -478,6 +478,88 @@ static void __attribute__((noreturn)) monitor(const char *phase)
             /* sample the class map at copy rate (not every monitor loop) and
                let the mirror / barrier follow the slider and the frame */
             display_stereo_probe(cfg.display_regs);
+
+            /* Check for app bundle ID changes from ARM11 (SpringBoard) */
+            if (cfg.stereo3d && cfg.shim_pa) {
+                volatile shared_t *sh = SHARED;
+                if (sh->magic == SHARED_MAGIC && sh->stereo_app_changed) {
+                    static u32 last_app_changed = 0;
+                    if (sh->stereo_app_changed != last_app_changed) {
+                        last_app_changed = sh->stereo_app_changed;
+                        if (sh->stereo_app_bundle[0]) {
+                            /* Parse per-app depth profile and apply it */
+                            char *profiles = cfg.stereo_depth_per_app;
+                            char *token = strtok(profiles, ",");
+                            bool found = false;
+                            while (token && !found) {
+                                char *colon = strchr(token, ':');
+                                if (colon) {
+                                    *colon = '\0';
+                                    u32 depth = parse_u32(colon + 1, NULL);
+                                    if (depth <= 100 && strcmp(token, sh->stereo_app_bundle) == 0) {
+                                        display_set_stereo_app_depth(token, depth);
+                                        found = true;
+                                    }
+                                }
+                                token = strtok(NULL, ",");
+                            }
+                            if (!found && cfg.stereo3d == 2) {
+                                /* No profile for this app in forced mode: use default */
+                                display_set_stereo_app_depth(sh->stereo_app_bundle, cfg.stereo_depth);
+                            }
+                        } else {
+                            /* Back to home screen */
+                            display_set_stereo_app_depth("", 0);
+                            display_stereo_transition_start(false); /* returning home */
+                        }
+                    }
+                }
+            }
+
+            /* Stereo calibration UI: L+R+Up/Down to adjust depth in real-time */
+            if (cfg.stereo3d && (HID_PAD & HID_L) && (HID_PAD & HID_R)) {
+                u32 buttons = HID_PAD;
+                if (!stereo_cal_active) {
+                    stereo_cal_active = true;
+                    SHARED->stereo_cal_mode = 1;
+                    SHARED->stereo_cal_depth = cfg.stereo_depth;
+                    log_color(CON_YELLOW, "[stereo] Calibration mode ON: L+R+Up/Down to adjust depth, L+R+A to save, L+R+B to cancel\n");
+                    con_line(CON_BOTTOM, 20, CON_YELLOW, "STEREO CAL: L+R+Up/Down=adjust, L+R+A=save, L+R+B=cancel");
+                }
+                if ((buttons & HID_UP) && !(stereo_cal_last_buttons & HID_UP)) {
+                    if (SHARED->stereo_cal_depth < 100) SHARED->stereo_cal_depth += 5;
+                    display_set_stereo_depth(SHARED->stereo_cal_depth);
+                    con_line(CON_BOTTOM, 21, CON_WHITE, "Depth: %u%% (shift %d px at max slider)", SHARED->stereo_cal_depth, stereo_depth_k(255, SHARED->stereo_cal_depth));
+                }
+                if ((buttons & HID_DOWN) && !(stereo_cal_last_buttons & HID_DOWN)) {
+                    if (SHARED->stereo_cal_depth >= 5) SHARED->stereo_cal_depth -= 5;
+                    display_set_stereo_depth(SHARED->stereo_cal_depth);
+                    con_line(CON_BOTTOM, 21, CON_WHITE, "Depth: %u%% (shift %d px at max slider)", SHARED->stereo_cal_depth, stereo_depth_k(255, SHARED->stereo_cal_depth));
+                }
+                if ((buttons & HID_A) && !(stereo_cal_last_buttons & HID_A)) {
+                    /* Save calibration */
+                    cfg.stereo_depth = SHARED->stereo_cal_depth;
+                    stereo_cal_active = false;
+                    SHARED->stereo_cal_mode = 0;
+                    log_ok("[stereo] Calibration saved: depth = %u%%\n", cfg.stereo_depth);
+                    con_line(CON_BOTTOM, 20, CON_GREEN, "Calibration saved: %u%%", cfg.stereo_depth);
+                }
+                if ((buttons & HID_B) && !(stereo_cal_last_buttons & HID_B)) {
+                    /* Cancel calibration */
+                    SHARED->stereo_cal_mode = 0;
+                    stereo_cal_active = false;
+                    display_set_stereo_depth(cfg.stereo_depth); /* revert */
+                    logp("[stereo] Calibration cancelled, reverted to %u%%\n", cfg.stereo_depth);
+                    con_line(CON_BOTTOM, 20, CON_RED, "Calibration cancelled");
+                }
+                stereo_cal_last_buttons = buttons;
+            } else if (stereo_cal_active) {
+                stereo_cal_active = false;
+                SHARED->stereo_cal_mode = 0;
+                con_line(CON_BOTTOM, 20, CON_GREY, " ");
+                con_line(CON_BOTTOM, 21, CON_GREY, " ");
+            }
+
             gpu_copy = gm_live(tnow, disp_on);
             if (!gpu_copy) {
                 u32 t0 = clk_ticks();

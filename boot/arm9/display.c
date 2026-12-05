@@ -39,6 +39,8 @@ static char stereo_current_bundle[64];      /* current app bundle ID */
 static bool stereo_in_transition = false;   /* currently in app/home transition */
 static u32 stereo_transition_frames = 0;    /* frames in current transition */
 static u32 stereo_transition_hold = 0;      /* frames to hold 3D during transition */
+static bool stereo_current_is_home = false; /* current frame is home screen (has class map) */
+static int stereo_forced_class = STC_ICONS; /* uniform class for forced 3D apps */
 /* Transitions (folder, app zoom, switcher, page swipe) mix stamped home
    frames with flat or half-drawn ones. Flipping PDC0/the barrier on every
    probe would flicker, so the decision has hysteresis: 3D starts after
@@ -232,6 +234,7 @@ bool display_stereo_probe(u32 regs_pa)
         if (w && h && stride) {
             const u8 *src = (const u8 *)(uintptr_t)r[0x24 / 4];
             is_home = stereo_is_home(src, w, h, stride);
+            stereo_current_is_home = is_home;
 
             if (stereo_mode == 2) {
                 /* stereo3d=2: forced 3D in apps using per-app depth */
@@ -244,10 +247,20 @@ bool display_stereo_probe(u32 regs_pa)
                     if (!stereo_want && st_home_run < ST_ON_PROBES)
                         want = false;
                 } else {
-                    /* App frame: use per-app depth or default */
-                    if (stereo_last_app_depth == 0 && stereo_depth > 0) {
-                        /* Fall back to global depth if no per-app profile */
-                    }
+                    /* App frame: use per-app depth or default.
+                       Compute a uniform depth class from the depth percentage:
+                       0% = FLAT, 1-25% = BG, 26-50% = ICONS, 51-75% = FRONT, 76-100% = ALERT */
+                    u32 depth = stereo_last_app_depth > 0 ? stereo_last_app_depth : stereo_depth;
+                    if (depth == 0)
+                        stereo_forced_class = STC_FLAT;
+                    else if (depth <= 25)
+                        stereo_forced_class = STC_BG;
+                    else if (depth <= 50)
+                        stereo_forced_class = STC_ICONS;
+                    else if (depth <= 75)
+                        stereo_forced_class = STC_FRONT;
+                    else
+                        stereo_forced_class = STC_ALERT;
                     /* In forced mode, we don't use hysteresis the same way */
                     st_home_run = 0;
                 }
@@ -272,6 +285,7 @@ bool display_stereo_probe(u32 regs_pa)
         }
     } else {
         st_home_run = st_flat_run = 0;
+        stereo_current_is_home = false;
     }
 
     /* Transition handling: extend 3D hold during app/home transitions */
@@ -305,9 +319,9 @@ bool display_stereo_probe(u32 regs_pa)
         stereo_hw = true;
         u32 log_depth = is_home ? stereo_depth : stereo_last_app_depth;
         log_ok("[monitor] stereo 3D: both eyes %s, parallax barrier on "
-               "(slider %u, depth %u%%, shift %d px)\n",
+               "(slider %u, depth %u%%, shift %d px, class %d)\n",
                is_home ? "from the stamped home frame" : "forced for app frame",
-               stereo_slider, log_depth, stereo_k());
+               stereo_slider, log_depth, stereo_k(), stereo_forced_class);
     } else if (!stereo_want && stereo_hw) {
         stereo_barrier(false);
         stereo_hw = false;
@@ -580,6 +594,7 @@ static void blit_top_stereo(const u8 *src, u32 w, u32 h, u32 stride)
     static u32 ix_w;
     u32 outw = h * 3 / 4, x0, rebuilt = 0;
     int k = stereo_k();
+    bool forced_mode = (stereo_mode == 2 && !stereo_current_is_home && k > 0);
     if (outw > SCR_W) outw = SCR_W;
     x0 = (SCR_W - outw) / 2;
     if (k != st_cache_k || ix_w != w) {
@@ -609,7 +624,21 @@ static void blit_top_stereo(const u8 *src, u32 w, u32 h, u32 stride)
             eye_row[i] = eye_row[ST_PAD];
         for (u32 i = 0; i < ST_PAD; i++)
             eye_row[ST_PAD + w + i] = eye_row[ST_PAD + w - 1];
-        pack_eye_column(ix);
+
+        if (forced_mode) {
+            /* stereo3d=2 forced mode: use uniform depth class for entire frame */
+            int cls = stereo_forced_class;
+            int dl = stereo_eye_delta(cls, k, 0);
+            int dr = stereo_eye_delta(cls, k, 1);
+            const u32 *row = eye_row + ST_PAD;
+            for (u32 rr = 0; rr < SCR_H; rr++) {
+                int x = ix[rr];
+                eye_col[0][rr] = row[x - dl] & 0xFFFFFF;
+                eye_col[1][rr] = row[x - dr] & 0xFFFFFF;
+            }
+        } else {
+            pack_eye_column(ix);
+        }
         for (u32 eye = 0; eye < 2; eye++) {
             if (!top_fb[eye])
                 continue;
