@@ -310,13 +310,16 @@ int main(int argc, char **argv)
         CHECK(same == 24, "pd_dump_mirror after a good self-test: %u of 24 words as expected", same);
     }
 
-    /* 2. a broken list must be caught: corrupt the texture address patch */
+    /* 2. a broken list must be caught: re-init with a blob that has a corrupted texture address */
     bad = m;
-    /* The texture address is patched at tex_patch[0]; corrupt it to point to invalid memory */
+    /* Corrupt the texture address in the blob before init; pm_init will patch the list with it */
     *(uint32_t *)((uint8_t *)blob + ((gm_blob_t *)blob)->tex_patch[0]) = 0xDEADBEEF;
+    CHECK(pm_init(&bad, &plat, blob, GM_BLOB_PA + 0x1000, TEX_PA) == 0, "pm_init rejected corrupted blob");
     v = pm_selftest(&bad, arena, ARENA_PA, arena + 0x100000, ARENA_PA + 0x100000, 4096, &bad0, fb);
     /* Restore for later tests */
     *(uint32_t *)((uint8_t *)blob + ((gm_blob_t *)blob)->tex_patch[0]) = TEX_PA >> 3;
+    /* Re-init m with the restored blob so later tests work */
+    CHECK(pm_init(&m, &plat, blob, GM_BLOB_PA, TEX_PA) == 0, "pm_init failed after restore");
     CHECK(v < 0 && bad0 > 0, "self-test missed a corrupted texture address (variant %d, %u bad)", v, bad0);
     printf("self-test with corrupted texture address: result %d, %u bad bytes - caught\n", v, bad0);
 
