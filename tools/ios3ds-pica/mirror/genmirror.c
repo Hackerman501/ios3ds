@@ -463,7 +463,6 @@ int main(int argc, char **argv)
        Four depth classes (BG, ICONS, FRONT, ALERT) x 2 sampling variants.
        Each list: 2 eye passes (left/right) + bottom flat. */
     {
-        const int8_t class_units[4] = { 1, 0, -1, -2 };  /* BG, ICONS, FRONT, ALERT relative to convergence */
         for (i = 0; i < 2; i++) {
             MVtx v[18];
             float sh = i ? -0.5f : 0.0f;
@@ -509,14 +508,14 @@ int main(int argc, char **argv)
                 for (k = 0; k < bytes / 4; k++) {
                     uint32_t w = ((uint32_t *)(blob + off))[k];
                     if (w == GM_TEX_PLACEHOLDER >> 3) {
-                        if (n < 2) h->fc_tex_patch[i][fc][n] = off + k * 4;
+                        if (n < 1) h->fc_tex_patch[i][fc][n] = off + k * 4;
                         n++;
                     }
                     for (eye = 0; eye < 2; eye++)
                         if (w == shift_word(fc * 2 + eye))
                             h->fc_shift_off[i][fc][eye] = off + k * 4;
                 }
-                if (n != 2) {
+                if (n != 1) {
                     fprintf(stderr, "genmirror: forced texture address found %u times in variant %u class %u\n", n, i, fc);
                     return 1;
                 }

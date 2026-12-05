@@ -231,11 +231,11 @@ typedef struct {
     uint32_t fc_list_off[2][4];      /* [variant][class-1] */
     uint32_t fc_list_bytes[2][4];
     uint32_t fc_shift_off[2][4][2];  /* [variant][class-1][eye] */
-    uint32_t fc_tex_patch[2][4][2];  /* [variant][class-1][eye*2] */
+    uint32_t fc_tex_patch[2][4][1];  /* [variant][class-1] - one texture setup per list */
     uint32_t fc_shift_tab;           /* blob offset: [k-1][8] IEEE float words (4 classes x 2 eyes) */
     uint32_t _r[1];
 } gm_blob_t;
-_Static_assert(sizeof(gm_blob_t) == 192 + 64 + 64 + 64 + 4, "gm_blob_t layout");
+_Static_assert(sizeof(gm_blob_t) == 192 + 64 + 64 + 32 + 4, "gm_blob_t layout");
 
 /*
  * The pixel mapping of the CPU copy (boot/arm9/display.c), as one function:
