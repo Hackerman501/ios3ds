@@ -314,7 +314,7 @@ int main(int argc, char **argv)
     bad = m;
     /* Corrupt the texture address in the blob before init; pm_init will patch the list with it */
     *(uint32_t *)((uint8_t *)blob + ((gm_blob_t *)blob)->tex_patch[0]) = 0xDEADBEEF;
-    CHECK(pm_init(&bad, &plat, blob, GM_BLOB_PA + 0x1000, TEX_PA) == 0, "pm_init rejected corrupted blob");
+    CHECK(pm_init(&bad, &plat, blob, GM_BLOB_PA, TEX_PA) == 0, "pm_init rejected corrupted blob");
     v = pm_selftest(&bad, arena, ARENA_PA, arena + 0x100000, ARENA_PA + 0x100000, 4096, &bad0, fb);
     /* Restore for later tests */
     *(uint32_t *)((uint8_t *)blob + ((gm_blob_t *)blob)->tex_patch[0]) = TEX_PA >> 3;
