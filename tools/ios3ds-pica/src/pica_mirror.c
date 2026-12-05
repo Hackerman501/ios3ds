@@ -89,7 +89,7 @@ static void stereo_shifts(pica_mirror_t *m, uint32_t v, uint32_t k)
 static void forced_shifts(pica_mirror_t *m, uint32_t v, uint32_t fc, uint32_t k)
 {
     const gm_blob_t *b = (const gm_blob_t *)m->blob;
-    const uint32_t *tab = (const uint32_t *)(m->blob + b->st_shift_tab);
+    const uint32_t *tab = (const uint32_t *)(m->blob + b->fc_shift_tab);
     uint32_t eye;
     if (k < 1) k = 1;
     if (k > 4) k = 4;

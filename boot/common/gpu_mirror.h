@@ -187,7 +187,7 @@ _Static_assert(sizeof(gmbox_t) == 256, "gmbox_t layout");
 #define GM_BLOB_VA        IOS3DS_GM_BLOB_VA
 #define GM_BLOB_MAX       0x8000u
 #define GM_BLOB_MAGIC     0x424D4D47u   /* 'GMMB' */
-#define GM_BLOB_VERSION   4u    /* v4: stereo lists + per-class shift patches */
+#define GM_BLOB_VERSION   5u    /* v5: forced 3D mode lists + shift table */
 
 /* GPU diagnostics (tools/ios3ds-pica/src/pica_diag.c): small VRAM scratch
    areas above the mirror's buffers, in the window the shim maps uncached */
@@ -232,9 +232,10 @@ typedef struct {
     uint32_t fc_list_bytes[2][4];
     uint32_t fc_shift_off[2][4][2];  /* [variant][class-1][eye] */
     uint32_t fc_tex_patch[2][4][2];  /* [variant][class-1][eye*2] */
+    uint32_t fc_shift_tab;           /* blob offset: [k-1][8] IEEE float words (4 classes x 2 eyes) */
     uint32_t _r[1];
 } gm_blob_t;
-_Static_assert(sizeof(gm_blob_t) == 192 + 64 + 64 + 64, "gm_blob_t layout");
+_Static_assert(sizeof(gm_blob_t) == 192 + 64 + 64 + 64 + 4, "gm_blob_t layout");
 
 /*
  * The pixel mapping of the CPU copy (boot/arm9/display.c), as one function:

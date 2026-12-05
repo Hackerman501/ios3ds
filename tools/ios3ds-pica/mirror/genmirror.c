@@ -524,7 +524,7 @@ int main(int argc, char **argv)
         {
             static const int8_t fc_units[8] = { 1, -1, 0, 0, -1, 1, -2, 2 };
             uint32_t k, j;
-            h->st_shift_tab = off;  /* reuse the shift table offset - we'll add forced entries after stereo */
+            h->fc_shift_tab = off;
             for (k = 1; k <= 4; k++)
                 for (j = 0; j < 8; j++) {
                     float f = (float)(fc_units[j] * (int)k) / (float)GM_TEX_W;
@@ -534,7 +534,7 @@ int main(int argc, char **argv)
             off = (off + 15) & ~15u;
         }
     h->magic = GM_BLOB_MAGIC;
-    h->version = GM_BLOB_VERSION;
+    h->version = 5;  /* v5: forced 3D mode lists + shift table */
     h->blob_pa = GM_BLOB_PA;
     h->size = off;
     h->scr_pa = GM_SCR_PA;
