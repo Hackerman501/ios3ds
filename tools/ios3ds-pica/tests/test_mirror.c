@@ -310,16 +310,25 @@ int main(int argc, char **argv)
         CHECK(same == 24, "pd_dump_mirror after a good self-test: %u of 24 words as expected", same);
     }
 
-    /* 2. a broken list must be caught: re-init with a blob that has a corrupted texture address */
+    /* 2. a broken list must be caught: corrupt the texture address in the command list after init */
     bad = m;
-    /* Corrupt the texture address in the blob before init; pm_init will patch the list with it */
-    *(uint32_t *)((uint8_t *)blob + ((gm_blob_t *)blob)->tex_patch[0]) = 0xDEADBEEF;
-    CHECK(pm_init(&bad, &plat, blob, GM_BLOB_PA, TEX_PA) == 0, "pm_init rejected corrupted blob");
+    /* Init bad with the valid blob first */
+    CHECK(pm_init(&bad, &plat, blob, GM_BLOB_PA, TEX_PA) == 0, "pm_init failed on bad mirror");
+    /* Now corrupt the texture address in the command list (both texture units, patched at list_pa) */
+    /* The flat list uses list_pa[0] and list_pa[1] for the two variants (half-texel and flat) */
+    /* Each list has its texture address patched at the tex_patch offsets in the blob */
+    for (i = 0; i < 2; i++) {
+        uint32_t *w = (uint32_t *)(bad.blob + ((gm_blob_t *)bad.blob)->tex_patch[i]);
+        *w = 0xDEADBEEF >> 3;
+        plat.to_gpu(w, 4);
+    }
     v = pm_selftest(&bad, arena, ARENA_PA, arena + 0x100000, ARENA_PA + 0x100000, 4096, &bad0, fb);
-    /* Restore for later tests */
-    *(uint32_t *)((uint8_t *)blob + ((gm_blob_t *)blob)->tex_patch[0]) = TEX_PA >> 3;
-    /* Re-init m with the restored blob so later tests work */
-    CHECK(pm_init(&m, &plat, blob, GM_BLOB_PA, TEX_PA) == 0, "pm_init failed after restore");
+    /* Restore the command list texture addresses for later tests */
+    for (i = 0; i < 2; i++) {
+        uint32_t *w = (uint32_t *)(bad.blob + ((gm_blob_t *)bad.blob)->tex_patch[i]);
+        *w = TEX_PA >> 3;
+        plat.to_gpu(w, 4);
+    }
     CHECK(v < 0 && bad0 > 0, "self-test missed a corrupted texture address (variant %d, %u bad)", v, bad0);
     printf("self-test with corrupted texture address: result %d, %u bad bytes - caught\n", v, bad0);
 
