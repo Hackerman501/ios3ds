@@ -66,11 +66,18 @@
 #define VENC_FMT_OUT_H264   (0u << 8)
 #define VENC_FMT_OUT_MJPEG  (1u << 8)
 
-static bool venc_mapped;
+/* Static output ring buffer (256 KiB, physically contiguous in FCRAM) */
+#define VENC_OUT_BUF_SIZE   (256 * 1024)
+static u8 venc_out_buf[VENC_OUT_BUF_SIZE] __attribute__((aligned(4096)));
 static u32 venc_out_buf_pa;
-static u8 *venc_out_buf_va;
-static u32 venc_out_buf_size;
 static u32 venc_out_rd;
+static bool venc_mapped;
+
+/* Helper to get physical address of static buffer */
+static u32 static_buf_pa(const void *va)
+{
+    return (u32)(uintptr_t)va - 0x20000000u + FCRAM_BASE;
+}
 
 bool venc_init(void)
 {
@@ -90,19 +97,12 @@ bool venc_init(void)
     }
     venc_mapped = true;
 
-    /* Allocate output ring buffer (256 KiB, physically contiguous) */
-    uint32_t pa = 0;
-    venc_out_buf_size = 256 * 1024;
-    venc_out_buf_va = IOMallocContiguous(venc_out_buf_size, 4096, &pa);
-    if (!venc_out_buf_va) {
-        log_warn("[venc] cannot allocate output ring buffer\n");
-        return false;
-    }
-    venc_out_buf_pa = pa;
+    /* Get physical address of static output buffer */
+    venc_out_buf_pa = static_buf_pa(venc_out_buf);
     venc_out_rd = 0;
 
     log_ok("[venc] VENC mapped at VA %08x, output buffer PA %08x (%u KiB)\n",
-           (unsigned)VENC_BASE_VA, (unsigned)venc_out_buf_pa, (unsigned)(venc_out_buf_size >> 10));
+           (unsigned)VENC_BASE_VA, (unsigned)venc_out_buf_pa, (unsigned)(VENC_OUT_BUF_SIZE >> 10));
     return true;
 }
 
@@ -110,10 +110,6 @@ void venc_shutdown(void)
 {
     if (!venc_mapped) return;
     VENC_REG32(VENC_CNT) = VENC_CNT_RESET;
-    if (venc_out_buf_va) {
-        IOFreeContiguous(venc_out_buf_va, venc_out_buf_size);
-        venc_out_buf_va = NULL;
-    }
     venc_mapped = false;
 }
 

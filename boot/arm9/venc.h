@@ -5,6 +5,7 @@
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
+#include "ios3ds.h"
 
 /* Initialise the VENC hardware and allocate output ring buffer.
    Must be called before any other venc_* function. */
