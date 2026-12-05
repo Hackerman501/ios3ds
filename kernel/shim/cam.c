@@ -178,6 +178,9 @@ static struct {
     u32 extra;                      /* words after a complete frame before the blank */
     u32 vbl_ok;                     /* blanks are seen: publish frames only at a blank */
     u32 resyncs;
+    /* Video recording state */
+    u32 video_running;              /* VIDEO_START seen, no VIDEO_STOP */
+    u32 video_want_seq;
 } C = { .reading = CAM_NBUF, .newest = CAM_NBUF, .snew = CAM_NBUF };
 
 /* ---- IRQ side ------------------------------------------------------------- */
@@ -564,6 +567,65 @@ static u32 op_frame(cam_req_t *r)
     return CAM_OK;
 }
 
+/* ---- Video recording operations ------------------------------------------- */
+static u32 op_video_start(cam_req_t *r)
+{
+    u32 s;
+    u32 cam = r->a[0];
+    u32 codec = r->a[1];
+    u32 bitrate = r->a[2];
+    u32 fps = r->a[3];
+
+    if (cam >= CAM_COUNT) return CAM_ERR_BAD_OP;
+    if (!cam_enabled()) return CAM_ERR_DISABLED;
+    if (!C.running) return CAM_ERR_NOT_RUNNING;  /* camera must be streaming first */
+    if (C.video_running) return CAM_ERR_VIDEO_BUSY;
+
+    /* The ARM9 handles VENC initialisation and checks availability */
+    s = irq_off();
+    C.video_running = 1;
+    MBOX->video_want = 1 + cam;
+    MBOX->video_codec = codec;
+    MBOX->video_bitrate = bitrate;
+    MBOX->video_fps = fps;
+    C.video_want_seq = ++MBOX->video_req_seq;
+    dclean(MBOX, 64);  /* clean video mailbox fields */
+    irq_restore(s);
+
+    k_printf("[cam] video start cam=%u codec=%u bitrate=%u fps=%u\n",
+             (unsigned)cam, (unsigned)codec, (unsigned)bitrate, (unsigned)fps);
+    return CAM_OK;
+}
+
+static u32 op_video_stop(void)
+{
+    u32 s = irq_off();
+    if (C.video_running) {
+        C.video_running = 0;
+        MBOX->video_want = 0;
+        C.video_want_seq = ++MBOX->video_req_seq;
+        dclean(MBOX, 64);
+        k_printf("[cam] video stop\n");
+    }
+    irq_restore(s);
+    return CAM_OK;
+}
+
+static u32 op_video_frame(cam_req_t *r)
+{
+    /* The ARM9 encodes frames and writes them to the video file directly.
+       This operation just returns the ARM9's video state for status polling. */
+    volatile cammbox_t *b = MBOX;
+    if (!C.video_running) return CAM_ERR_NOT_RUNNING;
+
+    dinval(&b->video_state, 32);
+    r->a[0] = b->video_state;      /* VID_ST_* */
+    r->a[1] = b->video_frames;     /* frames encoded */
+    r->a[2] = b->video_errors;     /* encoding errors */
+    r->status = CAM_OK;
+    return CAM_OK;
+}
+
 static int cam_sysctl(struct sysctl_oid *oidp, void *arg1, int namelen, void *req)
 {
     int *name = (int *)arg1;
@@ -589,6 +651,9 @@ static int cam_sysctl(struct sysctl_oid *oidp, void *arg1, int namelen, void *re
     case CAM_OP_START: r.status = op_start(r.a[0]); break;
     case CAM_OP_STOP:  r.status = op_stop(); break;
     case CAM_OP_FRAME: r.status = op_frame(&r); break;
+    case CAM_OP_VIDEO_START: r.status = op_video_start(&r); break;
+    case CAM_OP_VIDEO_STOP:  r.status = op_video_stop(); break;
+    case CAM_OP_VIDEO_FRAME: r.status = op_video_frame(&r); break;
     default:           r.status = CAM_ERR_BAD_OP; break;
     }
     if (k_copyout(&r, (u32)name[0], sizeof r)) return EFAULT;

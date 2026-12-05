@@ -30,6 +30,7 @@
 #include "cam_proto.h"
 #include "cam_dump.h"
 #include "fatfs/ff.h"
+#include "venc.h"
 
 #define BUS_DSI         0           /* i2c.c bus numbers: 0 = 0x10161000, 1 = 0x10144000 */
 #define BUS_3DS         1
@@ -52,6 +53,21 @@ static u32 t_started, diag_step;    /* camera_poll's diagnostic dumps after a st
 static u32 t_stat;                  /* last 10 s statistics line */
 static u32 t_watch;                 /* last independent CAM_STAT sample */
 static u32 watch_n, watch_max, watch_full;   /* ARM9's own FIFO observer, one sample per monitor loop */
+
+/* ---- Video recording state ------------------------------------------------ */
+static bool video_active;           /* video recording in progress */
+static int video_cam = -1;          /* camera being recorded */
+static u32 video_codec;             /* 0 = MJPEG, 1 = H.264 */
+static u32 video_bitrate;           /* target bitrate in bps */
+static u32 video_fps;               /* target frame rate */
+static u32 video_handled_seq;       /* last handled video_req_seq */
+static FIL video_file;              /* video file handle */
+static char video_path[64];         /* video file path */
+static u32 video_frame_count;       /* frames written to file */
+static u32 video_file_seq;          /* sequence for video file naming */
+static bool venc_initialised;       /* VENC hardware initialised */
+static u8 *video_enc_buf;           /* encoding output buffer */
+static u32 video_enc_buf_size;      /* size of encoding buffer */
 
 #define T9_VAL(n)   (*(vu16 *)(0x10003000u + (n) * 4))
 static u32 t9(void)                 /* main.c's free-running 65457 Hz clock */
@@ -610,6 +626,224 @@ static void stop(void)
            (unsigned)box->frames, (unsigned)box->overruns, (unsigned)box->restarts);
 }
 
+/* ---- Video recording ------------------------------------------------------ */
+/* Initialise VENC and allocate encoding buffer */
+static bool video_venc_init(void)
+{
+    if (venc_initialised) return true;
+
+    if (!venc_init()) {
+        log_warn("[cam] VENC init failed\n");
+        return false;
+    }
+
+    video_enc_buf_size = 64 * 1024;  /* 64 KiB should be enough for 320x240 MJPEG/H.264 */
+    video_enc_buf = malloc(video_enc_buf_size);
+    if (!video_enc_buf) {
+        log_warn("[cam] cannot allocate video encoding buffer\n");
+        venc_shutdown();
+        return false;
+    }
+
+    venc_initialised = true;
+    log_ok("[cam] VENC ready for video encoding\n");
+    return true;
+}
+
+static void video_venc_shutdown(void)
+{
+    if (!venc_initialised) return;
+    if (video_enc_buf) {
+        free(video_enc_buf);
+        video_enc_buf = NULL;
+    }
+    venc_shutdown();
+    venc_initialised = false;
+}
+
+/* Create video file in DCIM directory */
+static bool video_create_file(void)
+{
+    FRESULT r = f_mkdir("/ios3ds/videos");
+    if (r != FR_OK && r != FR_EXIST) {
+        log_warn("[cam] videos: cannot create sd:/ios3ds/videos/ (FRESULT %d)\n", (int)r);
+        return false;
+    }
+
+    const char *ext = (video_codec == 1) ? ".mp4" : ".mjpg";
+    snprintf(video_path, sizeof(video_path), "/ios3ds/videos/VID%08u%s", (unsigned)video_file_seq++, ext);
+
+    r = f_open(&video_file, video_path, FA_WRITE | FA_CREATE_ALWAYS);
+    if (r != FR_OK) {
+        log_warn("[cam] video: cannot create %s (FRESULT %d)\n", video_path, (int)r);
+        return false;
+    }
+
+    /* For MJPEG, write a simple header; for H.264, we'd need a proper MP4 container.
+       For now, write raw MJPEG frames or H.264 NAL units. A proper container
+       would need more infrastructure (mp4v2 or similar). */
+    if (video_codec == 0) {
+        /* MJPEG: write a simple magic header for our custom format */
+        u32 hdr[4] = { 0x4A50454Du, 1, CAM_W, CAM_H };  /* 'MJEP' = MJPEG */
+        UINT bw;
+        r = f_write(&video_file, hdr, sizeof(hdr), &bw);
+        if (r != FR_OK) {
+            log_warn("[cam] video: header write failed (FRESULT %d)\n", (int)r);
+            f_close(&video_file);
+            return false;
+        }
+    }
+
+    log_ok("[cam] video: created %s\n", video_path);
+    return true;
+}
+
+static void video_close_file(void)
+{
+    if (video_file.obj.fs) {
+        f_close(&video_file);
+        log_ok("[cam] video: closed %s (%u frames)\n", video_path, (unsigned)video_frame_count);
+    }
+}
+
+/* Encode and write one frame from the shim's newest buffer */
+static bool video_encode_and_write(void)
+{
+    if (!video_active || video_cam < 0 || video_cam >= CAM_COUNT) return false;
+    if (!box || box->newest >= CAM_NBUF || !box->buf_pa[box->newest]) return false;
+
+    /* Get the newest frame from shim buffers */
+    const void *frame = (const void *)(uintptr_t)box->buf_pa[box->newest];
+
+    /* Configure VENC on first frame */
+    static bool venc_configured = false;
+    if (!venc_configured) {
+        if (!venc_configure(CAM_W, CAM_H, video_fps, video_codec == 1, video_bitrate)) {
+            log_warn("[cam] video: VENC configure failed\n");
+            return false;
+        }
+        venc_configured = true;
+    }
+
+    u32 enc_bytes = 0;
+    if (!venc_encode_frame(frame, CAM_FRAME_BYTES, video_enc_buf, video_enc_buf_size, &enc_bytes)) {
+        log_warn("[cam] video: encode failed (frame %u)\n", (unsigned)video_frame_count);
+        box->video_errors++;
+        return false;
+    }
+
+    if (enc_bytes == 0) return true;  /* nothing to write */
+
+    UINT bw;
+    FRESULT r = f_write(&video_file, video_enc_buf, enc_bytes, &bw);
+    if (r != FR_OK || bw != enc_bytes) {
+        log_warn("[cam] video: write failed (FRESULT %d, wrote %u/%u)\n", (int)r, (unsigned)bw, (unsigned)enc_bytes);
+        box->video_errors++;
+        return false;
+    }
+
+    video_frame_count++;
+    box->video_frames = video_frame_count;
+    return true;
+}
+
+static void video_start(u32 cam, u32 codec, u32 bitrate, u32 fps)
+{
+    if (video_active) {
+        log_warn("[cam] video: already recording\n");
+        box->video_state = VID_ST_FAILED;
+        box->video_ack_seq = box->video_req_seq;
+        return;
+    }
+
+    if (cam >= CAM_COUNT) {
+        log_warn("[cam] video: invalid camera %u\n", (unsigned)cam);
+        box->video_state = VID_ST_FAILED;
+        box->video_ack_seq = box->video_req_seq;
+        return;
+    }
+
+    if (!venc_is_available() && !video_venc_init()) {
+        log_warn("[cam] video: VENC not available\n");
+        box->video_state = VID_ST_FAILED;
+        box->video_ack_seq = box->video_req_seq;
+        return;
+    }
+
+    box->video_state = VID_ST_STARTING;
+    box->video_ack_seq = box->video_req_seq;
+
+    video_cam = (int)cam;
+    video_codec = codec;
+    video_bitrate = bitrate ? bitrate : 2000000;  /* default 2 Mbps */
+    video_fps = fps ? fps : 15;                   /* default 15 fps */
+    video_frame_count = 0;
+    box->video_frames = 0;
+    box->video_errors = 0;
+
+    /* Ensure the camera is streaming */
+    if (active != video_cam) {
+        log_warn("[cam] video: camera %d not active (active=%d)\n", video_cam, active);
+        box->video_state = VID_ST_FAILED;
+        box->video_ack_seq = box->video_req_seq;
+        return;
+    }
+
+    if (!video_create_file()) {
+        box->video_state = VID_ST_FAILED;
+        box->video_ack_seq = box->video_req_seq;
+        return;
+    }
+
+    video_active = true;
+    box->video_state = VID_ST_RECORDING;
+    box->video_ack_seq = box->video_req_seq;
+    log_ok("[cam] video: started recording camera %d (%s, %u bps, %u fps)\n",
+           video_cam, video_codec ? "H.264" : "MJPEG", (unsigned)video_bitrate, (unsigned)video_fps);
+}
+
+static void video_stop(void)
+{
+    if (!video_active) {
+        box->video_state = VID_ST_OFF;
+        box->video_ack_seq = box->video_req_seq;
+        return;
+    }
+
+    box->video_state = VID_ST_STOPPING;
+    box->video_ack_seq = box->video_req_seq;
+
+    /* Flush any remaining frames */
+    while (video_encode_and_write()) { }
+
+    video_close_file();
+    video_active = false;
+    video_cam = -1;
+    box->video_state = VID_ST_OFF;
+    box->video_ack_seq = box->video_req_seq;
+    log_ok("[cam] video: stopped (%u frames, %u errors)\n",
+           (unsigned)video_frame_count, (unsigned)box->video_errors);
+}
+
+/* Poll video recording: encode frames at the target frame rate */
+static void video_poll(void)
+{
+    if (!video_active) return;
+
+    static u32 last_encode_tick = 0;
+    u32 tick_interval = 65457u / video_fps;  /* shim ticks per frame */
+
+    if (t9() - last_encode_tick < tick_interval) return;
+    last_encode_tick = t9();
+
+    if (!video_encode_and_write()) {
+        if (box->video_errors > 10) {
+            log_warn("[cam] video: too many errors, stopping\n");
+            video_stop();
+        }
+    }
+}
+
 /* ---- ambient light (auto-brightness on New 3DS / New 2DS XL) -------------
    The face-tracking ("inner") camera is the only ambient light source a New
    3DS has (Wikipedia's hardware section and 3dbrew QTM Services' GetCameraLux;
@@ -665,7 +899,14 @@ void camera_init(u32 shim_pa, bool enable, bool self_test)
     enabled = enable;
     box->enabled = enable;
     box->state = enable ? CAM_ST_OFF : CAM_ST_DISABLED;
+    box->video_state = VID_ST_OFF;
     handled_seq = 0;
+    video_handled_seq = 0;
+    video_active = false;
+    video_cam = -1;
+    video_file_seq = 0;
+    venc_initialised = false;
+    video_enc_buf = NULL;
     if (!enable) {
         log_warn("[cam] disabled in boot.cfg (camera=0): iOS sees no camera\n");
         return;
@@ -738,4 +979,20 @@ void camera_poll(void)
     } else {
         stop();
     }
+
+    /* Video recording requests */
+    u32 vseq = box->video_req_seq;
+    if (vseq != video_handled_seq) {
+        video_handled_seq = vseq;
+        u32 vwant = box->video_want;
+        if (vwant && vwant - 1 < CAM_COUNT) {
+            log_ok("[cam] iOS wants video from the %s camera\n", cams[vwant - 1].name);
+            video_start(vwant - 1, box->video_codec, box->video_bitrate, box->video_fps);
+        } else {
+            video_stop();
+        }
+    }
+
+    /* Poll video encoding */
+    video_poll();
 }

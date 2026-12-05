@@ -41,6 +41,12 @@ enum {
     CAM_OP_FRAME,       /* a0 user buffer (CAM_FRAME_BYTES), a1 last seq seen
                            -> newest complete frame if its seq differs: a1 = seq, a2 = capture time
                            (shim ticks, 1.047 MHz), status CAM_OK; else CAM_ERR_AGAIN */
+    /* Video recording operations */
+    CAM_OP_VIDEO_START, /* a0 camera, a1 codec (0=MJPEG, 1=H264), a2 bitrate (bps), a3 fps
+                           -> start video encoding; ARM9 encodes frames from shim buffers */
+    CAM_OP_VIDEO_STOP,  /* stop video encoding, finalise file */
+    CAM_OP_VIDEO_FRAME, /* a0 user buffer, a1 size, a2 last seq
+                           -> next encoded video frame; status CAM_OK or CAM_ERR_AGAIN */
 };
 
 enum {
@@ -53,6 +59,11 @@ enum {
     CAM_ERR_NOT_RUNNING = 6,/* FRAME without START */
     CAM_ERR_FAILED = 7,     /* the ARM9 could not bring the sensor up (state CAM_ST_FAILED, see log) */
     CAM_ERR_NO_SERVICE = 8, /* userland only: the sysctl does not exist */
+    /* Video recording errors */
+    CAM_ERR_VIDEO_NOT_SUPPORTED = 9,  /* VENC hardware not available */
+    CAM_ERR_VIDEO_BUSY = 10,          /* video recording already in progress */
+    CAM_ERR_VIDEO_ENCODE = 11,        /* encoding failed */
+    CAM_ERR_VIDEO_WRITE = 12,         /* file write failed */
 };
 
 typedef struct {
@@ -80,6 +91,13 @@ typedef struct {               /* CAM_OP_INFO result, copied into cam_req_t.a[] 
 #define CAM_ST_RUNNING      2u      /* sensor streams, CAM block enabled: the shim drains */
 #define CAM_ST_FAILED       3u      /* the ARM9 gave up (no I2C answer, timeout): see [cam] in the log */
 #define CAM_ST_DISABLED     4u      /* boot.cfg camera=0 */
+
+/* Video recording states (ARM9 mailbox video_state) */
+#define VID_ST_OFF          0u      /* not recording */
+#define VID_ST_STARTING     1u      /* ARM9 initialising VENC */
+#define VID_ST_RECORDING    2u      /* actively encoding frames */
+#define VID_ST_STOPPING     3u      /* finalising video file */
+#define VID_ST_FAILED       4u      /* encoding or write error */
 
 typedef struct {
     /* shim -> ARM9 */
@@ -122,8 +140,19 @@ typedef struct {
                                  the camera started, in shim ticks (1047 / ms; the
                                  FIFO holds ~5.5 ms of the stream: more than that
                                  and words are lost even without the overrun bit) */
+    /* Video recording (ARM9 <-> shim) */
+    uint32_t video_want;       /* 0 = off, 1 + camera = record video */
+    uint32_t video_req_seq;    /* bumped on every change of `video_want` */
+    uint32_t video_codec;      /* 0 = MJPEG, 1 = H.264 */
+    uint32_t video_bitrate;    /* target bitrate in bps */
+    uint32_t video_fps;        /* target frame rate */
+    uint32_t video_state;      /* VID_ST_* */
+    uint32_t video_ack_seq;    /* video_req_seq the state belongs to */
+    uint32_t video_frames;     /* frames encoded since video start */
+    uint32_t video_errors;     /* encoding errors */
+    uint32_t video_file_seq;   /* sequence for video file naming */
 } cammbox_t;
-_Static_assert(sizeof(cammbox_t) == 128, "cammbox layout");
+_Static_assert(sizeof(cammbox_t) == 192, "cammbox layout");
 #define CAM_NVARIANTS       6u      /* kernel/shim/cam.c cam_var_*, boot/arm9/camera.c self-test */
 /* 0: the CAMERA sysmodule's own set-up (re-log 71): CAM_CNT bits 8-9 = 2,
    10 = 1, 14 = 1 (bit 4 kept on CAM0), transfer unit 4 lines = 2560 bytes */

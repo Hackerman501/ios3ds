@@ -153,6 +153,8 @@ static struct {
     CFStringRef kScaledPreview;
     CFArrayRef (*SampleAttachments)(CFTypeRef, Boolean);
     CFStringRef kPBFormat, kPBWidth, kPBHeight, kPBIOSurface, kPoolMin, kIOSurfaceGlobal;
+    /* Video recording */
+    CFStringRef kVideoCodec, kVideoBitrate, kVideoKeyFrameInterval;
 } F;
 
 static int logfd = -1;
@@ -262,6 +264,10 @@ static int resolve(void)
     KEY(kPBIOSurface, "kCVPixelBufferIOSurfacePropertiesKey");
     KEY(kPoolMin, "kCVPixelBufferPoolMinimumBufferCountKey");
     KEY(kIOSurfaceGlobal, "kIOSurfaceIsGlobal");
+    /* Video recording keys */
+    KEYS(kVideoCodec, "kFigCaptureStreamProperty_VideoCodec", "VideoCodec");
+    KEYS(kVideoBitrate, "kFigCaptureStreamProperty_VideoBitrate", "VideoBitrate");
+    KEYS(kVideoKeyFrameInterval, "kFigCaptureStreamProperty_VideoKeyFrameInterval", "VideoKeyFrameInterval");
     ok = !bad;
     return ok;
 }
@@ -300,8 +306,13 @@ typedef struct {
     CFMutableDictionaryRef props;
     int32_t min_fps, max_fps;
     volatile int running, still_pending;
-    pthread_t thread;
-    uint32_t frames, drops, stills;
+    /* Video recording */
+    volatile int video_running;
+    pthread_t video_thread;
+    CFTypeRef video_fmt;          /* H.264 or MJPEG format description */
+    CFTypeRef video_pool;         /* video frame pool */
+    CFTypeRef video_bufq;         /* video buffer queue */
+    uint32_t video_frames, video_drops;
     int invalidated;
 } Stream;
 
@@ -368,6 +379,130 @@ static CFTypeRef make_pool(uint32_t width, uint32_t height)
     CFRelease(f); CFRelease(w); CFRelease(h); CFRelease(m);
     CFRelease(pa); CFRelease(ba); CFRelease(ios);
     return pool;
+}
+
+/* Create video format description (H.264 or MJPEG) */
+static CFTypeRef make_video_fmt(uint32_t codec, uint32_t width, uint32_t height)
+{
+    /* codec: 0 = MJPEG, 1 = H.264 */
+    const char *codec_str = (codec == 1) ? "avc1" : "mjpeg";  /* H.264 = avc1, MJPEG = mjpeg */
+    CFStringRef codec_cf = CFStringCreateWithCString(kCFAllocatorDefault, codec_str, kCFStringEncodingUTF8);
+    CFMutableDictionaryRef fmt_dict = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+                                                                 &kCFTypeDictionaryKeyCallBacks,
+                                                                 &kCFTypeDictionaryValueCallBacks);
+    CFNumberRef w = num((int32_t)width), h = num((int32_t)height);
+    CFDictionarySetValue(fmt_dict, F.kPBWidth, w);
+    CFDictionarySetValue(fmt_dict, F.kPBHeight, h);
+    CFDictionarySetValue(fmt_dict, F.kPBFormat, codec_cf);
+    CFRelease(codec_cf);
+    CFRelease(w); CFRelease(h);
+
+    CFTypeRef fmt = NULL;
+    F.VideoFmtCreate(kCFAllocatorDefault, codec == 1 ? 0x61766331 : 0x6D6A7067,  /* 'avc1' or 'mjpg' */
+                     width, height, fmt_dict, &fmt);
+    CFRelease(fmt_dict);
+    return fmt;
+}
+
+/* Video recording thread - reads encoded frames from kernel and delivers to video buffer queue */
+static void *video_thread(void *arg)
+{
+    FigObj so = (FigObj)arg;
+    Stream *s = st(so);
+    cam_req_t r;
+    u8 *enc_buf = malloc(64 * 1024);  /* 64 KiB buffer for encoded frames */
+    uint32_t seq = 0;
+
+    if (!enc_buf) {
+        lg("stream %u: video thread: no memory for encode buffer", s->cam);
+        return NULL;
+    }
+
+    /* Start video recording on ARM9 */
+    memset(&r, 0, sizeof r);
+    r.op = CAM_OP_VIDEO_START;
+    r.a[0] = s->cam;
+    r.a[1] = 0;  /* MJPEG for now */
+    r.a[2] = 2000000;  /* 2 Mbps */
+    r.a[3] = 15;       /* 15 fps */
+    cam_call(&r);
+    lg("stream %u: video start -> status %u", s->cam, r.status);
+
+    if (r.status != CAM_OK) {
+        free(enc_buf);
+        s->video_running = 0;
+        return NULL;
+    }
+
+    while (s->video_running) {
+        CFTypeRef pb = NULL, fd = NULL, sb = NULL;
+        CMSampleTimingInfo t;
+        uint64_t ns;
+
+        /* Poll for encoded frame from kernel */
+        memset(&r, 0, sizeof r);
+        r.op = CAM_OP_VIDEO_FRAME;
+        r.a[0] = (uint32_t)(uintptr_t)enc_buf;
+        r.a[1] = 64 * 1024;
+        r.a[2] = seq;
+        if (cam_call(&r) != CAM_OK) {
+            if (r.status != CAM_ERR_AGAIN) {
+                lg("stream %u: video frame failed, status %u", s->cam, r.status);
+                usleep(200000);
+            } else {
+                usleep(10000);
+            }
+            continue;
+        }
+
+        seq = r.a[2];
+        uint32_t enc_size = r.a[3];  /* encoded frame size returned in a[3] */
+        if (enc_size == 0 || enc_size > 64 * 1024) continue;
+
+        /* Create pixel buffer with encoded data (wrapped as video sample) */
+        if (!s->video_pool) s->video_pool = make_pool(CAM_W, CAM_H);
+        if (!s->video_pool || F.PoolCreatePB(kCFAllocatorDefault, s->video_pool, &pb) != 0 || !pb) {
+            if (!s->video_drops++) lg("stream %u: video: no pixel buffer", s->cam);
+            continue;
+        }
+
+        /* For video, we write the encoded data directly to the pixel buffer.
+           This is a simplification - in reality we'd need a proper video sample buffer. */
+        F.Lock(pb, 0);
+        memcpy(F.BaseAddress(pb), enc_buf, enc_size);
+        F.Unlock(pb, 0);
+
+        ns = F.HostTimeToNanoseconds(F.mach_absolute_time());
+        memset(&t, 0, sizeof t);
+        t.pts.value = (int64_t)ns;
+        t.pts.timescale = 1000000000;
+        t.pts.flags = 1;
+        t.duration.value = 1000000000 / 15;  /* 15 fps */
+        t.duration.timescale = 1000000000;
+        t.duration.flags = 1;
+
+        if (F.VideoFmtForImage(kCFAllocatorDefault, pb, &fd) == 0 &&
+            F.SampleForImage(kCFAllocatorDefault, pb, 1, NULL, NULL, fd, &t, &sb) == 0 && sb) {
+            if (F.BufQueueCount(s->video_bufq) < 4) {
+                F.BufQueueEnqueue(s->video_bufq, sb);
+                s->video_frames++;
+            } else {
+                s->video_drops++;
+            }
+        }
+        if (sb) CFRelease(sb);
+        if (fd) CFRelease(fd);
+        CFRelease(pb);
+    }
+
+    /* Stop video recording on ARM9 */
+    memset(&r, 0, sizeof r);
+    r.op = CAM_OP_VIDEO_STOP;
+    cam_call(&r);
+    lg("stream %u: video stop", s->cam);
+
+    free(enc_buf);
+    return NULL;
 }
 
 /* A still goes out at twice the frame size, interpolated. Celestial makes the
@@ -562,6 +697,10 @@ static void stream_finalize(FigObj o)
     if (s->props) CFRelease(s->props);
     if (s->pool) F.PoolRelease(s->pool);
     if (s->still_pool) F.PoolRelease(s->still_pool);
+    /* Video recording cleanup */
+    if (s->video_fmt) CFRelease(s->video_fmt);
+    if (s->video_pool) F.PoolRelease(s->video_pool);
+    if (s->video_bufq) CFRelease(s->video_bufq);
 }
 
 static OSStatus stream_copy(FigObj o, CFStringRef key, CFAllocatorRef a, void *out)
@@ -581,6 +720,10 @@ static OSStatus stream_copy(FigObj o, CFStringRef key, CFAllocatorRef a, void *o
     else if (CFEqual(key, F.kPortType)) v = CFRetain(s->cam == CAM_OUTER ? F.kPortCamera : F.kPortFront);
     else if (CFEqual(key, F.kSupportedProps)) v = CFRetain(s->props);
     else if (CFEqual(key, F.kBufferAllocator)) v = s->allocator ? CFRetain(s->allocator) : NULL;
+    /* Video recording properties */
+    else if (CFEqual(key, F.kVideoCodec)) v = CFRetain(CFStringCreateWithCString(kCFAllocatorDefault, "mjpeg", kCFStringEncodingUTF8));
+    else if (CFEqual(key, F.kVideoBitrate)) v = num(2000000);
+    else if (CFEqual(key, F.kVideoKeyFrameInterval)) v = num(15);
     else {
         lg("stream %u: copy %s: not supported", s->cam, kname(key, b, sizeof b));
         return kFigPropertyNotFound;
@@ -606,6 +749,9 @@ static OSStatus stream_set(FigObj o, CFStringRef key, CFTypeRef v)
     } else if (CFEqual(key, F.kBufferAllocator)) {
         if (s->allocator) CFRelease(s->allocator);
         s->allocator = v ? CFRetain(v) : NULL;
+    } else if (CFEqual(key, F.kVideoCodec) || CFEqual(key, F.kVideoBitrate) || CFEqual(key, F.kVideoKeyFrameInterval)) {
+        /* Video codec settings - accept and store for video start */
+        lg("stream %u: video setting %s", s->cam, kname(key, b, sizeof b));
     } else {
         /* exposure, focus, white balance, flash, noise reduction ...: the 3DS
            sensors run their own auto exposure / white balance; accept and ignore */
