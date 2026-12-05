@@ -80,10 +80,14 @@ static void stereo_shifts(pica_mirror_t *m, uint32_t v, uint32_t k)
     if (k > 4) k = 4;
     for (j = 0; j < 8; j++) {
         uint32_t *w = (uint32_t *)(m->blob + b->st_shift_off[v][j]);
+        uint32_t word = tab[(k - 1) * 8 + j];
+#if !defined(IOS3DS_SHIM)
         float f;
-        memcpy(&f, &tab[(k - 1) * 8 + j], 4);
-        fprintf(stderr, "  stereo_shifts v=%u k=%u j=%u: writing f=%f at off=%u\n", v, k, j, f, b->st_shift_off[v][j]);
-        *w = tab[(k - 1) * 8 + j];
+        memcpy(&f, &word, 4);
+        if (m->p->log)
+            m->p->log("  stereo_shifts v=%u k=%u j=%u: writing f=%f at off=%u\n", v, k, j, f, b->st_shift_off[v][j]);
+#endif
+        *w = word;
         m->p->to_gpu(w, 4);
     }
 }
