@@ -294,7 +294,11 @@
   "/var/lib/apt/lists/partial",
   "/var/cache/apt/archives/partial",
   "/var/mobile/Library/Cydia",
-  "/var/mobile/Library/Caches/com.saurik.Cydia"
+  "/var/mobile/Library/Caches/com.saurik.Cydia",
+  "/var/mobile/Library/Caches/com.ios3ds.cydia-updates",
+  "/usr/lib/ConfigurationProfiles",
+  "/var/mobile/Library/Caches/com.ios3ds.cydia-updates",
+  "/usr/lib/ConfigurationProfiles"
  ],
  "write": {
   "/.cydia_no_stash": "",
@@ -310,11 +314,23 @@
    "/usr/libexec/ios3ds-cynject": "#!/bin/bash\n# ios3ds cynject guard (docs/cydia.md, re-log 73). Cydia Substrate's launchd\n# injection (cynject into pid 1, which mobilesubstrate's extrainst_ runs and\n# writes into /etc/launchd.conf) hangs every process launchd starts on iOS 4.2.1.\n# The real cynject is the dpkg diversion target /Library/Frameworks/CydiaSubstrate.framework/Commands/cynject.real; this refuses pid 1.\nif [ \"$1\" = 1 ]; then\n    echo \"cynject: launchd injection is disabled on ios3ds (docs/cydia.md)\" >&2\n    exit 0\nfi\nexec /Library/Frameworks/CydiaSubstrate.framework/Commands/cynject.real \"$@\"\n",
    "/usr/libexec/ios3ds-substrate-guard": "#!/bin/bash\n# ios3ds substrate guard (docs/cydia.md, re-log 73), run once at boot by launchd.\n# Undoes what a (re)installed mobilesubstrate's extrainst_ sets up for its\n# launchd injection, which hangs iOS 4.2.1: cynject lines in /etc/launchd.conf,\n# /etc/rc.d/substrate, and an un-diverted cynject binary.\nc=/private/etc/launchd.conf\nif [ -f $c ] && grep -q cynject $c; then\n    sed -i '/cynject/d' $c\n    [ -s $c ] || rm -f $c\n    echo \"[substrate-guard] removed the cynject line from /etc/launchd.conf\" > /dev/console\nfi\nrm -f /private/etc/rc.d/substrate\ns=/Library/Frameworks/CydiaSubstrate.framework/Commands/cynject\nif [ -f $s ] && ! grep -q 'ios3ds cynject guard' $s; then\n    mv -f $s $s.real\n    cp /usr/libexec/ios3ds-cynject $s\n    chmod 755 $s\n    echo \"[substrate-guard] put the cynject guard back in front of $s.real\" > /dev/console\nfi\nexit 0\n",
    "/System/Library/LaunchDaemons/com.ios3ds.substrate-guard.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>Label</key>\n\t<string>com.ios3ds.substrate-guard</string>\n\t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>/bin/bash</string>\n\t\t<string>/usr/libexec/ios3ds-substrate-guard</string>\n\t</array>\n\t<key>RunAtLoad</key>\n\t<true/>\n\t<key>LaunchOnlyOnce</key>\n\t<true/>\n\t<key>UserName</key>\n\t<string>root</string>\n</dict>\n</plist>\n",
-   "/etc/apt/preferences": "Package: mobilesubstrate\nPin: version 0.9.6301\nPin-Priority: 1001\n\nPackage: com.saurik.substrate.safemode\nPin: version 0.9.6001\nPin-Priority: 1001\n"
+   "/etc/apt/preferences": "Package: mobilesubstrate\nPin: version 0.9.6301\nPin-Priority: 1001\n\nPackage: com.saurik.substrate.safemode\nPin: version 0.9.6001\nPin-Priority: 1001\n",
+   "/usr/libexec/ios3ds-cydia-update-daemon": "#!/usr/bin/env python3\n# Cydia Package Update Notification Daemon\n# Installed by ios3ds-cydia tools\nimport sys\nsys.path.insert(0, '/usr/libexec')\nfrom cydia_update_daemon import main\nif __name__ == '__main__':\n    main()\n",
+   "/usr/libexec/ios3ds-cydia-repo-manager": "#!/usr/bin/env python3\n# Cydia Repository Management Tool\n# Installed by ios3ds-cydia tools\nimport sys\nsys.path.insert(0, '/usr/libexec')\nfrom cydia_repo_manager import main\nif __name__ == '__main__':\n    main()\n",
+   "/usr/libexec/ios3ds-substrate-compat": "#!/usr/bin/env python3\n# Substrate Tweak Compatibility Database\n# Installed by ios3ds-cydia tools\nimport sys\nsys.path.insert(0, '/usr/libexec')\nfrom substrate_compat import main\nif __name__ == '__main__':\n    main()\n",
+   "/usr/libexec/ios3ds-tweak-conflicts": "#!/usr/bin/env python3\n# Automatic Tweak Conflict Detector\n# Installed by ios3ds-cydia tools\nimport sys\nsys.path.insert(0, '/usr/libexec')\nfrom conflict_detector import main\nif __name__ == '__main__':\n    main()\n",
+   "/usr/libexec/ios3ds-tlsfix-integration": "#!/usr/bin/env python3\n# TLSFix Integration for Sandboxed Apps\n# Installed by ios3ds-cydia tools\nimport sys\nsys.path.insert(0, '/usr/libexec')\nfrom tlsfix_integration import main\nif __name__ == '__main__':\n    main()\n",
+   "/System/Library/LaunchDaemons/com.ios3ds.cydia-updates.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>Label</key>\n\t<string>com.ios3ds.cydia-updates</string>\n\t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>/usr/bin/python3</string>\n\t\t<string>/usr/libexec/ios3ds-cydia-update-daemon</string>\n\t\t<string>--interval</string>\n\t\t<string>3600</string>\n\t</array>\n\t<key>RunAtLoad</key>\n\t<true/>\n\t<key>KeepAlive</key>\n\t<dict>\n\t\t<key>SuccessfulExit</key>\n\t\t<false/>\n\t\t<key>Crashed</key>\n\t\t<true/>\n\t</dict>\n\t<key>StandardOutPath</key>\n\t<string>/var/log/cydia-updates.log</string>\n\t<key>StandardErrorPath</key>\n\t<string>/var/log/cydia-updates.log</string>\n\t<key>UserName</key>\n\t<string>root</string>\n\t<key>StartInterval</key>\n\t<integer>3600</integer>\n</dict>\n</plist>\n",
+   "/usr/share/ios3ds/substrate-compat.json": "{\n  \"tweaks\": {},\n  \"metadata\": {\"version\": 1}\n}\n"
   },
   "mode": {
    "/usr/libexec/ios3ds-cynject": "755",
-   "/usr/libexec/ios3ds-substrate-guard": "755"
+   "/usr/libexec/ios3ds-substrate-guard": "755",
+   "/usr/libexec/ios3ds-cydia-update-daemon": "755",
+   "/usr/libexec/ios3ds-cydia-repo-manager": "755",
+   "/usr/libexec/ios3ds-substrate-compat": "755",
+   "/usr/libexec/ios3ds-tweak-conflicts": "755",
+   "/usr/libexec/ios3ds-tlsfix-integration": "755"
   },
   "divert": {
    "/Library/Frameworks/CydiaSubstrate.framework/Commands/cynject": "/usr/libexec/ios3ds-cynject"

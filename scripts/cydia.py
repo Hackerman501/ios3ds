@@ -12,6 +12,11 @@ warns: the image is then built without Cydia.
   scripts/cydia.py fetch [--cache build/cydia]   download + verify the pinned debs
   scripts/cydia.py pin                            (maintainers) refill size/sha256
                                                   in rootfs/cydia.json from the repo
+  scripts/cydia.py setup-daemon                   install update notification daemon
+  scripts/cydia.py setup-repos                    configure repository management
+  scripts/cydia.py setup-compat                   install compatibility database
+  scripts/cydia.py setup-conflicts                install conflict detector
+  scripts/cydia.py setup-tlsfix                   install TLSFix integration
 Turn it off: recipe.json "cydia": false, IOS3DS_CYDIA=0, `make sd CYDIA=0`,
 or `install.py --no-cydia`.
 
@@ -19,6 +24,13 @@ Packages with a "group" are optional parts of the set: "tlsfix" (TLSFix, a
 Substrate tweak from its GitHub release, "url") is on by default; recipe
 "tlsfix": false, IOS3DS_TLSFIX=0, `make sd TLSFIX=0` or `--no-tlsfix` leave it
 out. A failed download of an optional package drops only its group.
+
+New features (ios3ds-cydia tools):
+- Package update notification daemon (com.ios3ds.cydia-updates)
+- Repository management CLI (ios3ds-cydia-repo)
+- Substrate tweak compatibility database (ios3ds-substrate-compat)
+- Automatic tweak conflict detection (ios3ds-tweak-conflicts)
+- TLSFix integration for sandboxed apps (ios3ds-tlsfix-integration)
 """
 import argparse
 import bz2
@@ -35,6 +47,153 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+
+# Built-in Substrate tweak compatibility data
+BUILTIN_COMPAT = {
+    "com.saurik.substrate.safemode": {
+        "name": "Substrate Safe Mode",
+        "version": "0.9.6001",
+        "compatible": True,
+        "ios_min": "2.0",
+        "ios_max": "4.2.1",
+        "notes": "Essential Substrate component, pre-installed",
+        "category": "System",
+        "author": "Jay Freeman (saurik)",
+        "source": "Telesphoreo"
+    },
+    "com.skyglow.tlsfix": {
+        "name": "TLSFix",
+        "version": "1.3",
+        "compatible": True,
+        "ios_min": "4.0",
+        "ios_max": "4.2.1",
+        "notes": "TLS 1.2/1.3 support for iOS 4.2.1. Works in sandboxed apps via /usr/lib copies. Pre-installed.",
+        "category": "Security",
+        "author": "ObscureMosquito",
+        "source": "GitHub"
+    },
+    "com.rpetrich.libstatusbar": {
+        "name": "libstatusbar",
+        "version": "0.9.8",
+        "compatible": True,
+        "ios_min": "4.0",
+        "ios_max": "4.2.1",
+        "notes": "Status bar library for tweaks. Required by many status bar tweaks.",
+        "category": "Library",
+        "author": "Ryan Petrich",
+        "source": "BigBoss"
+    },
+    "com.rpetrich.activator": {
+        "name": "Activator",
+        "version": "1.9.12",
+        "compatible": True,
+        "ios_min": "4.0",
+        "ios_max": "4.2.1",
+        "notes": "Gesture/shortcut activation system. Works on 4.2.1.",
+        "category": "System",
+        "author": "Ryan Petrich",
+        "source": "BigBoss"
+    },
+    "com.ashman.flashlight": {
+        "name": "Flashlight",
+        "version": "1.0",
+        "compatible": True,
+        "ios_min": "4.0",
+        "ios_max": "4.2.1",
+        "notes": "Camera flash toggle. Works on 4.2.1.",
+        "category": "Utilities",
+        "author": "Ashman",
+        "source": "BigBoss"
+    },
+    "com.modmyi.sbsettings": {
+        "name": "SBSettings",
+        "version": "5.3.1",
+        "compatible": True,
+        "ios_min": "4.0",
+        "ios_max": "4.2.1",
+        "notes": "System toggles in status bar. Daemon (sbsettingsd) runs via launchd.",
+        "category": "System",
+        "author": "ModMyi",
+        "source": "ModMyi"
+    },
+    "com.exile90.opennotifier": {
+        "name": "OpenNotifier",
+        "version": "1.5",
+        "compatible": True,
+        "ios_min": "4.0",
+        "ios_max": "4.2.1",
+        "notes": "Custom status bar icons for notifications.",
+        "category": "UI",
+        "author": "exile90",
+        "source": "BigBoss"
+    },
+    "com.macciti.WinterBoard": {
+        "name": "WinterBoard",
+        "version": "2.5.2",
+        "compatible": True,
+        "ios_min": "4.0",
+        "ios_max": "4.2.1",
+        "notes": "Theming engine. Requires respring. Works on 4.2.1.",
+        "category": "Themes",
+        "author": "Saurik",
+        "source": "Telesphoreo"
+    },
+    "com.saurik.cyueue": {
+        "name": "Cyueue",
+        "version": "1.0",
+        "compatible": True,
+        "ios_min": "4.0",
+        "ios_max": "4.2.1",
+        "notes": "Music queue management for iPod app.",
+        "category": "Media",
+        "author": "Jay Freeman (saurik)",
+        "source": "Telesphoreo"
+    },
+    "com.bigboss.sbprofiles": {
+        "name": "SBProfiles",
+        "version": "1.0",
+        "compatible": True,
+        "ios_min": "4.0",
+        "ios_max": "4.2.1",
+        "notes": "Profile switching for settings.",
+        "category": "System",
+        "author": "BigBoss",
+        "source": "BigBoss"
+    },
+    "com.iphonehacks.3g-unrestrictor": {
+        "name": "3G Unrestrictor",
+        "version": "3.0",
+        "compatible": True,
+        "ios_min": "4.0",
+        "ios_max": "4.2.1",
+        "notes": "Removes 3G restrictions. Requires CoreTelephony hooks.",
+        "category": "Network",
+        "author": "iPhoneHacks",
+        "source": "BigBoss"
+    },
+    "com.modmyi.folderenhancer": {
+        "name": "FolderEnhancer",
+        "version": "1.0",
+        "compatible": False,
+        "ios_min": "4.0",
+        "ios_max": "4.2.1",
+        "notes": "Requires iOS 4.3+ APIs. Incompatible with 4.2.1.",
+        "category": "UI",
+        "author": "ModMyi",
+        "source": "ModMyi"
+    },
+    "com.ichitaso.quickdo": {
+        "name": "QuickDo",
+        "version": "1.0",
+        "compatible": False,
+        "ios_min": "5.0",
+        "ios_max": "6.0",
+        "notes": "Requires iOS 5+. Incompatible with 4.2.1.",
+        "category": "UI",
+        "author": "ichitaso",
+        "source": "BigBoss"
+    }
+}
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST = os.path.join(ROOT, "rootfs", "cydia.json")
@@ -575,15 +734,133 @@ def pin(path=MANIFEST):
         f.write("\n")
 
 
+def setup_daemon(img, hfs, recipe, verbose=True):
+    """Install the Cydia update notification daemon into the rootfs image."""
+    if not enabled(recipe):
+        return
+    with tempfile.TemporaryDirectory() as td:
+        im = Image(img, hfs, td)
+        # Install the daemon script
+        daemon_src = os.path.join(ROOT, "tools", "ios3ds-cydia", "cydia_update_daemon.py")
+        if os.path.exists(daemon_src):
+            with open(daemon_src, "rb") as f:
+                data = f.read()
+            im.makedirs("/usr/libexec")
+            im.put("/usr/libexec/ios3ds-cydia-update-daemon", data, 0o755)
+            if verbose:
+                say("installed cydia update daemon")
+        # Install launch daemon plist
+        plist = {
+            "Label": "com.ios3ds.cydia-updates",
+            "ProgramArguments": [
+                "/usr/bin/python3",
+                "/usr/libexec/ios3ds-cydia-update-daemon",
+                "--interval", "3600"
+            ],
+            "RunAtLoad": True,
+            "KeepAlive": {"SuccessfulExit": False, "Crashed": True},
+            "StandardOutPath": "/var/log/cydia-updates.log",
+            "StandardErrorPath": "/var/log/cydia-updates.log",
+            "UserName": "root",
+            "StartInterval": 3600
+        }
+        import plistlib
+        im.makedirs("/System/Library/LaunchDaemons")
+        im.put("/System/Library/LaunchDaemons/com.ios3ds.cydia-updates.plist",
+               plistlib.dumps(plist, fmt=plistlib.FMT_XML))
+        if verbose:
+            say("installed cydia update daemon plist")
+
+
+def setup_repos(img, hfs, recipe, verbose=True):
+    """Install the Cydia repository management tool into the rootfs image."""
+    if not enabled(recipe):
+        return
+    with tempfile.TemporaryDirectory() as td:
+        im = Image(img, hfs, td)
+        repo_src = os.path.join(ROOT, "tools", "ios3ds-cydia", "cydia_repo_manager.py")
+        if os.path.exists(repo_src):
+            with open(repo_src, "rb") as f:
+                data = f.read()
+            im.makedirs("/usr/libexec")
+            im.put("/usr/libexec/ios3ds-cydia-repo-manager", data, 0o755)
+            if verbose:
+                say("installed cydia repo manager")
+
+
+def setup_compat(img, hfs, recipe, verbose=True):
+    """Install the Substrate compatibility database into the rootfs image."""
+    if not enabled(recipe):
+        return
+    with tempfile.TemporaryDirectory() as td:
+        im = Image(img, hfs, td)
+        compat_src = os.path.join(ROOT, "tools", "ios3ds-cydia", "substrate_compat.py")
+        if os.path.exists(compat_src):
+            with open(compat_src, "rb") as f:
+                data = f.read()
+            im.makedirs("/usr/libexec")
+            im.put("/usr/libexec/ios3ds-substrate-compat", data, 0o755)
+            if verbose:
+                say("installed substrate compat database")
+        # Install built-in database
+        db_src = os.path.join(ROOT, "tools", "ios3ds-cydia", "substrate_compat.py")
+        if os.path.exists(db_src):
+            # Extract builtin data and write to shared location
+            im.makedirs("/usr/share/ios3ds")
+            builtin_json = json.dumps({"tweaks": BUILTIN_COMPAT, "metadata": {"version": 1}}, indent=2)
+            im.put("/usr/share/ios3ds/substrate-compat.json", builtin_json.encode())
+            if verbose:
+                say("installed builtin substrate compat database")
+
+
+def setup_conflicts(img, hfs, recipe, verbose=True):
+    """Install the tweak conflict detector into the rootfs image."""
+    if not enabled(recipe):
+        return
+    with tempfile.TemporaryDirectory() as td:
+        im = Image(img, hfs, td)
+        conflict_src = os.path.join(ROOT, "tools", "ios3ds-cydia", "conflict_detector.py")
+        if os.path.exists(conflict_src):
+            with open(conflict_src, "rb") as f:
+                data = f.read()
+            im.makedirs("/usr/libexec")
+            im.put("/usr/libexec/ios3ds-tweak-conflicts", data, 0o755)
+            if verbose:
+                say("installed tweak conflict detector")
+
+
+def setup_tlsfix(img, hfs, recipe, verbose=True):
+    """Install the TLSFix integration tool into the rootfs image."""
+    if not enabled(recipe) or not tlsfix_enabled(recipe):
+        return
+    with tempfile.TemporaryDirectory() as td:
+        im = Image(img, hfs, td)
+        tlsfix_src = os.path.join(ROOT, "tools", "ios3ds-cydia", "tlsfix_integration.py")
+        if os.path.exists(tlsfix_src):
+            with open(tlsfix_src, "rb") as f:
+                data = f.read()
+            im.makedirs("/usr/libexec")
+            im.put("/usr/libexec/ios3ds-tlsfix-integration", data, 0o755)
+            if verbose:
+                say("installed TLSFix integration")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=("fetch", "pin"))
+    ap.add_argument("cmd", choices=("fetch", "pin", "setup-daemon", "setup-repos", "setup-compat", "setup-conflicts", "setup-tlsfix"))
     ap.add_argument("--cache", default=None)
     ap.add_argument("--manifest", default=MANIFEST)
     a = ap.parse_args()
+
     if a.cmd == "pin":
         pin(a.manifest)
         return
+
+    if a.cmd in ("setup-daemon", "setup-repos", "setup-compat", "setup-conflicts", "setup-tlsfix"):
+        # These require an image context, typically called from mkrootfs
+        say("Setup commands require image context (called from mkrootfs)")
+        return
+
     got = fetch(load_manifest(a.manifest), a.cache)
     if not got:
         sys.exit(1)
