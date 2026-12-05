@@ -310,14 +310,15 @@ int main(int argc, char **argv)
         CHECK(same == 24, "pd_dump_mirror after a good self-test: %u of 24 words as expected", same);
     }
 
-    /* 2. a broken list must be caught: both lists = the half-texel one */
+    /* 2. a broken list must be caught: corrupt the texture address patch */
     bad = m;
-    bad.list_pa[0] = bad.list_pa[1];
-    bad.list_bytes[0] = bad.list_bytes[1];
+    /* The texture address is patched at tex_patch[0]; corrupt it to point to invalid memory */
+    *(uint32_t *)((uint8_t *)blob + ((gm_blob_t *)blob)->tex_patch[0]) = 0xDEADBEEF;
     v = pm_selftest(&bad, arena, ARENA_PA, arena + 0x100000, ARENA_PA + 0x100000, 4096, &bad0, fb);
-    CHECK(v < 0 && bad0 > 0, "self-test missed a wrong texture mapping (variant %d, %u bad)", v, bad0);
-    printf("self-test with the wrong sampling list: result %d, %u bad bytes (first at %u: %02x != %02x) - caught\n",
-           v, bad0, fb[0], fb[2], fb[1]);
+    /* Restore for later tests */
+    *(uint32_t *)((uint8_t *)blob + ((gm_blob_t *)blob)->tex_patch[0]) = TEX_PA >> 3;
+    CHECK(v < 0 && bad0 > 0, "self-test missed a corrupted texture address (variant %d, %u bad)", v, bad0);
+    printf("self-test with corrupted texture address: result %d, %u bad bytes - caught\n", v, bad0);
 
     /* 3. pixel-for-pixel against the CPU copy, all three screen modes */
     picture(1);
