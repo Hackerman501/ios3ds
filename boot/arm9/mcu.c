@@ -218,6 +218,12 @@ u32 mcu_slider3d(void)
     return box && (box->valid & MCUV_SLIDERS) ? box->slider3d : 0;
 }
 
+/* current UTC time from the 3DS RTC (0 = RTC unreadable) */
+u32 mcu_rtc_unix(void)
+{
+    return box && (box->valid & MCUV_RTC) ? box->rtc_utc : 0;
+}
+
 /* ---- notification LED (MCU reg 0x2D) -------------------------------------
    Pattern (3dbrew "MCU Services" / libn3ds McuInfoLedPattern): delay, smoothing,
    loop delay, unknown, then 32 steps of red, green, blue. Unverified on

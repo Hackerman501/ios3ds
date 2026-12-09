@@ -7,6 +7,7 @@
 #include "log.h"
 #include "console.h"
 #include "util.h"
+#include "mcu.h"
 #include "fatfs/ff.h"
 
 static FATFS fs;
@@ -263,4 +264,48 @@ int sd_load(const char *path, void *dst, u32 maxsize, u32 *outsize)
     f_close(&f);
     *outsize = sz;
     return 0;
+}
+
+/* FatFS timestamp function: returns current time as DWORD (packed date/time).
+   Uses the 3DS MCU RTC if available, otherwise falls back to a fixed date. */
+DWORD get_fattime(void)
+{
+    u32 t = mcu_rtc_unix();
+    if (!t) {
+        /* Fixed fallback: 2024-01-01 00:00:00 */
+        return ((2024 - 1980) << 25) | (1 << 21) | (1 << 16);
+    }
+    /* Convert Unix timestamp to FatFS format:
+       bit31:25 = year-1980 (0..127), bit24:21 = month (1..12), bit20:16 = day (1..31)
+       bit15:11 = hour (0..23), bit10:5 = minute (0..59), bit4:0 = second/2 (0..29) */
+    u32 days = t / 86400;
+    u32 sec = t % 86400;
+    u32 h = sec / 3600;
+    u32 m = (sec % 3600) / 60;
+    u32 s = sec % 60;
+
+    /* days since 1970-01-01 -> year/month/day */
+    int y = 1970;
+    static const int mdays[12] = { 31,28,31,30,31,30,31,31,30,31,30,31 };
+    while (1) {
+        int leap = (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) ? 1 : 0;
+        int ydays = 365 + leap;
+        if (days >= (u32)ydays) {
+            days -= ydays;
+            y++;
+        } else break;
+    }
+    int leap = (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) ? 1 : 0;
+    int mo = 1;
+    while (mo <= 12) {
+        int dim = mdays[mo - 1] + (mo == 2 && leap ? 1 : 0);
+        if (days >= (u32)dim) {
+            days -= dim;
+            mo++;
+        } else break;
+    }
+    int d = (int)days + 1;
+
+    return ((u32)(y - 1980) << 25) | ((u32)mo << 21) | ((u32)d << 16) |
+           ((u32)h << 11) | ((u32)m << 5) | ((u32)(s / 2) << 0);
 }

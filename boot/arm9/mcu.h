@@ -30,3 +30,5 @@ void mcu_poll(u32 now_ticks);
 u16 mcu_buttons(void);
 /* last 3D slider reading (MCU reg 0x08, 0..255) for the stereo screen copy */
 u32 mcu_slider3d(void);
+/* current UTC time from the 3DS RTC (0 = RTC unreadable) */
+u32 mcu_rtc_unix(void);

@@ -63,6 +63,22 @@ static void status(int row, u32 color, const char *fmt, ...)
     con_line(CON_BOTTOM, row, color, buf);
 }
 
+/* Disable all GIC distributor interrupts (ICENABLER0..7, ICPENDR0..7).
+   This prevents any interrupts left enabled/pending by the boot ROM or Luma
+   from firing when the kernel enables the GIC CPU interface, before shim_init
+   has mapped the MPCore registers and set up the timer/VBlank handlers. */
+static void gicd_disable_all(void)
+{
+    /* MPCore GICD base = PRIV_PA (0x17E00000) + 0x1000 = 0x17E01000 */
+    vu32 *icen  = (vu32 *)0x17E01100;  /* GICD_ICENABLER0 */
+    vu32 *icpend = (vu32 *)0x17E01200;  /* GICD_ICPENDR0 */
+    for (int i = 0; i < 8; i++) {
+        icen[i] = 0xFFFFFFFF;
+        icpend[i] = 0xFFFFFFFF;
+    }
+    logp("[boot] GIC distributor: all interrupts disabled + unpended\n");
+}
+
 /* ------------------------------------------------------------------------ */
 /* ARM11 log ring                                                           */
 
@@ -1189,6 +1205,12 @@ void a9_main(int argc, char **argv)
     }
 
     stamp("countdown over");
+    /* Disable all GIC distributor interrupts before jumping to the kernel.
+       On real hardware, the boot ROM / Luma may leave interrupts enabled or
+       pending. If the kernel enables the GIC CPU interface before shim_init
+       maps the MPCore registers, those interrupts fire and cause a data abort
+       in IRQ context ("sleh_abort at interrupt context"). */
+    gicd_disable_all();
     log_color(CON_GREEN, "jumping: ARM11 -> %08x, r0=%08x (boot_args)\n", cfg.entry_pa, cfg.bootargs_pa);
     log_flush();
     volatile shared_t *sh = SHARED;

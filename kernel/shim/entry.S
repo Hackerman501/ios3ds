@@ -655,6 +655,12 @@ shim_irq:
     str r0, irq_save0
     str r1, irq_save1
     str r2, irq_save2
+    @ If shim_init hasn't run yet (st_inited == 0), PRIV_VA is not mapped.
+    @ Accessing GICC_IAR would cause a data abort in IRQ context -> panic.
+    @ Just return without EOI; the interrupt will re-fire after shim_init runs.
+    ldr r0, st_inited
+    cmp r0, #0
+    beq 9f
     @ PC sampler: where was the ARM11 when this IRQ (VBlank 60 Hz, ticks) hit?
     @ lr_irq = interrupted pc + 4 (the kernel's "sub lr, lr, #4" is patched out)
     ldr r0, st_pc_idx
