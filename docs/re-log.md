@@ -7681,3 +7681,262 @@ repair itself (it does not remove the orphan threads).
 - [ ] After a hard power-off during use, the next boot logs `[blk] rootfs.hfs: NOT cleanly unmounted`
       followed by `REPAIRED the dirty volume` (or `consistent`), then reaches SpringBoard.
 - [ ] That boot takes a few seconds longer before `XNU started`.
+
+## 164. Issue 1, fourth report: "iOS 2.2.1, no graphics" is two 4.2.1 logs (2026-12-05)
+
+Report (Dec 1, Hackerman501): "I compiled iOS 2.2.1 and tried it. Came to the XNU but no Graphics
+whatsoever", with two attachments: `2026-11-25_23-24-11.log` (uploaded twice, as 35510330 and
+35705668) and `2026-11-27_13-30-29.log` (35705667).
+
+### What the attachments are [V]
+
+- The two `2026-11-25_23-24-11.log` uploads are byte-identical
+  (sha256 `1dc2e154...64c7fbe6`); `2026-11-27_13-30-29.log` is a different file
+  (`7101d9b2...5eae59`), so there are two logs, not three.
+- Both logs are **4.2.1**, not 2.2.1. The loader prints
+  `kernel 0:/ios3ds/kernel.bin @20001000 entry 20067050` and
+  `phys 20000000 virt 80000000`. 4.2.1's entry is `0x80067050` (physical
+  `0x20067050`); 2.2.1's documented entry is `0xc00657f0` (physical
+  `0x200657f0`, docs/multi-version.md 6.2).
+- `2026-11-27_13-30-29.log` (build `m1-0.4.0-339-gefe9c8e`, safe mode because L was held) is a
+  full 4.2.1 boot **with graphics**: `[monitor] first iOS frame in the CLCD buffer`, SpringBoard
+  alerts taking touches, `[gl] CA: 301 frames`, and a clean `reboot(RB_HALT)` followed by
+  `[mcu] iOS shut down`.
+- `2026-11-25_23-24-11.log` (build `m1-0.4.0-244-geb90379`, before the RSN-IE fix) is the log
+  already analysed in re-log 160: home AP `key type 2 / 13 bytes not supported (WEP?)` and the
+  "Unable to join" alert. Its graphics also work (`[gpu] spot check (CPU copy): 0 of 256 sampled
+  LCD pixels differ`, 12647 2D GPU frames), and its userspace prints
+  `Kernel version: Darwin Kernel Version 10.4.0 ... xnu-1504.58.28`, which is 4.2.1.
+- No attachment contains a 2.2.1 marker (entry `200657f0` or Darwin `9.4.1`), so the no-graphics
+  claim cannot be checked from these files. The likely mix-up is a card or `build/sd.img` that still
+  held the 4.2.1 tree while 2.2.1 was built: boot.cfg/entry decides which kernel actually runs.
+
+### Fix: the log now names the iOS it booted [V]
+
+- `boot/arm9/main.c` scans the loaded `kernel.bin` for XNU's `Darwin Kernel Version ...` string
+  (`boot/common/kernel_ver.h`, host-tested by `tests/test_kernel_ver.c`) and prints
+  `kernel version: ...` directly after `kernel: N bytes at ...`. 4.2.1 says `10.4.0`; 2.2.1 says
+  `9.4.1`.
+- Non-default builds also get `ios=<version>` in boot.cfg (`scripts/mkboot.py`); the loader prints
+  `boot.cfg: built for iOS 2.2.1` before the countdown. 4.2.1 is the default and keeps its boot.cfg
+  byte for byte (no `ios=` line), so existing hashes and cards are unchanged.
+- The monitor logs once after 180 s without a display:
+  `[monitor] no iOS display after 180 s: CLCD off ctrl=...` (or `CLCD on but no new frame ...`). A future
+  "no graphics" report then shows whether AppleM2CLCD was never programmed (`ctrl=0`) or pointed at
+  a buffer whose pixels never changed.
+
+### Build-time guard [V]
+
+`scripts/mkboot.py` now reads the staging `manifest.json` and refuses a tree extracted for another
+build (`check_staging`, `tests/test_mkboot.py`). `make sdimg IOS=2.2.1` on a 4.2.1 staging folder
+used to write a card the caller believed was 2.2.1; it now exits with
+`holds iPod2,1 8C148, not iOS 2.2.1 (5H11a)`. `IOS3DS_ALLOW_MIXED_STAGING=1` is the bring-up
+override, and a staging folder without a manifest (old `fwprep`) is still accepted. The build also
+prints `[mkboot] iOS 2.2.1 (5H11a), staging build/fw-2.2.1/staging` before it starts. The installer
+already had the same check in `check_staging`; the source `make sd`/`make sdimg` path did not.
+[other-versions.md](other-versions.md) now also says which boot lines name the iOS, and the
+older-version `boot.cfg` hashes in [multi-version.md](multi-version.md) are marked as
+predating the `ios=` line.
+
+### Verification [V]
+
+- `make firm`; `test_kernel_ver`, `test_bootcfg` and `test_mkboot` (7 checks) pass. `make test` still
+  shows only the four pre-existing `test_carryover` failures, which reproduce on the unmodified tree.
+- `make sdimg` + `emu/run.py --time 70`: the clean 4.2.1 image prints
+  `kernel version: Darwin Kernel Version 10.4.0 ...` and reaches
+  `[monitor] first iOS frame in the CLCD buffer: mirroring it now`.
+
+### Not done
+
+- No 2.2.1 staging tree or IPSW was present, so the reported 2.2.1 no-graphics path itself was not
+  reproduced. The next report needs a log from a card that actually runs the 2.2.1 kernel.
+
+### Hardware checklist [G]
+
+- [ ] Boot the 2.2.1 card: the log starts with `boot.cfg: built for iOS 2.2.1` and shows
+      `kernel version: Darwin Kernel Version 9.4.1 ...`.
+- [ ] Boot a 4.2.1 card: no `ios=` line, and `kernel version: ... 10.4.0 ...`.
+- [ ] If 2.2.1 still shows no graphics, send `sd:/ios3ds/log.txt`. Either `[monitor] CLCD is on` is
+      missing (the kernel never programmed the CLCD) or the 180 s line shows the register state.
+- [ ] Default 2.2.1 uses the ARM9 screen copy (`gpu_mirror=0`). `IOS3DS_GPU221=1` is the opt-in
+      PICA200 path; compare only after the default boot has been logged.
+
+## 165. Issue 1, fifth report: Wi-Fi dies after five minutes, cameras only stream once, mic silent, 3.1.3/2.2.1 panic on hardware
+
+Report (Dec 9, Hackerman501, build `m1-0.4.0-354-g66327a3`): on iOS 4.2.1 the
+home Wi-Fi connected for the first time, then **after ~5 minutes the link was
+gone and Settings listed no networks**; **Camera.app showed nothing**;
+**Voice Memos recorded silence**; `log.txt` was in `sd:/ios3ds/` and its file
+timestamp was `11.01.2024 00:00`; iOS **3.1.3** and **2.2.1** reached XNU and
+then panicked. The 2.2.1 install also needed the iTunesDB helper, which the
+release zip did not contain.
+
+### What the logs show [V]
+
+- **4.2.1, Camera.app:** the first stream is healthy (`[cam] outer left camera
+  streaming ...`, 20 frames, dump `CAM00000021.RAW`). Every later stream starts
+  the sensor successfully but gets **no FIFO data** (`CAM_CNT c610c600`,
+  `stat 00000000`, the sensor registers still `SEQ_STATE 0003`). Auto-brightness
+  keeps the camera clock on after the first stop (`als_ready`), so `power(true)`
+  returned early and the CAM blocks never got their power-on reset.
+- **4.2.1, Wi-Fi:** the first iOS scan completes in 415 ms, then no later scan
+  ever gets `SCAN_COMPLETE` although BSSINFO events arrive; after the link drops
+  Settings scans time out and lists nothing. `A.rxlen` can hold one data frame
+  after iOS stops reading; every state then skipped `pump()`, which also hid
+  `SCAN_COMPLETE` and every later WMI event.
+- **4.2.1, microphone:** the first second has real samples (`peak 18735
+  rms 1085.0`), then the ADC reports `peak 15 rms 3.0`. The shim's `aud_mic_t`
+  diag area was 16 bytes short, so the ARM9's `arm9_magic`/`disabled` words
+  started at byte 80 and shared a cache line with the shim's diag fields (the
+  shim's 96-byte clean could write a stale ARM9 value back). iOS's CS42L58
+  driver also rewrites the CODEC when input starts, dropping the mic bias/PGA.
+- **3.1.3 and 2.2.1:** both panic immediately after the jump with
+  `sleh_abort at interrupt context` (3.1.3 caller `_sleh_abort+0x450`,
+  2.2.1 `_sleh_abort+0x308`). Disassembling the public 7E18 and 5H11a
+  kernels suggested why: their `cpu_data` timer block is 4 bytes higher than
+  4.x. `_s5l8900x_get_timebase` adds `+0x54/+0x58` (4.x `+0x50/+0x54`) and
+  `_ml_set_decrementer` stores `+0x64` (4.x `+0x60`). The shim used the 4.x
+  offsets, so every `set_decrementer` corrupted `cpu_data` at `+0x60`; the
+  first interrupt then hit the abort path. **The next hardware log (entry
+  166) still panicked at the same point**, so the offsets were wrong but not
+  the whole story.
+
+### Fixes [V]
+
+- `boot/arm9/camera.c`: `start()` detects that the camera clock is already on
+  and runs `cam_block_init()` for the new session (logged as `CAM blocks reset
+  for a new camera session`); the per-10 s frame counters start at zero per
+  session instead of showing the previous session's total.
+- `boot/arm9/wifi/ar6k.c`: the state machine always pumps the mailbox. A data
+  frame arriving while `A.rxlen` is full is dropped and counted (`rx_drop`,
+  first/256th logged) instead of stopping all management traffic; a WMI
+  disconnect clears the stale frame.
+- `boot/arm9/audio.c`: the mic analog front end (`mic_frontend()`: ADC select,
+  impedance, bias, PGA) is re-applied every time the ADC is powered up, and
+  page 1 registers 0x47/0x48/0x49/0x51 are logged. `aud_mic_t.diag_pad`
+  grew to 7 words so the ARM9 line starts at byte 96 again; the shim clears
+  its ring on first use so a stale FCRAM image cannot print a garbage
+  `[mic] 1 s` line.
+- `scripts/versions.py` + `scripts/mkboot.py` + `kernel/shim/entry.S`: new
+  per-version `cpu_data_abstime_off`/`cpu_data_decrementer_off` (0x54/0x64 for
+  3.1.3 and 2.2.1; 4.x keeps 0x50/0x60). This was the first 3.1.3/2.2.1
+  panic attempt; entry 166 adds the timer/FIQ guard.
+- FAT timestamps: `FF_FS_NORTC = 0` and `get_fattime()` now reads the MCU RTC
+  (`mcu_fat_time()`, cached) instead of using the compile-time
+  `11.01.2024 00:00`. `log.c` creates `sd:/ios3ds/logs/` from the first boot.
+- Release: `tools/music-itdb/{Makefile,mkitdb.c}` are packaged, and
+  `mkrootfs.py` builds `build/mkitdb` on demand when the source is present.
+- `Makefile`: host tests compile with `-std=gnu11` (GCC 16 defaults to a newer
+  C mode where the freestanding `strchr` prototype clashes).
+
+### Verification [V]
+
+- `make test` passes (146 Python tests + all host C tests) after the
+  `-std=gnu11` fix. The camera host test and the audio host test (including
+  the `mic=0` path and the layout size) pass.
+- `versions.get("3.1.3"/"2.2.1")` offsets and the `entry.S` macros are covered
+  by `tests/test_versions.py`; the log-folder, camera-restart, Wi-Fi-pump,
+  mic-front-end and RTC-timestamp paths by `tests/test_issue1.py`; the release
+  packaging by `tests/test_installer.py`.
+- No arm-none-eabi toolchain was available in this worktree, so the ARM9/
+  shim images themselves were not rebuilt here. **The next card must use a
+  fresh `make firm`/`make shim`/`make sdimg`**; the old payload cannot test
+  the offset fix.
+
+### Not done [G]
+
+- Dual-boot (three `.firm`s) was requested but is a separate feature: the
+  launcher/chainloader swap, per-version SD folders and the installer UI need
+  their own design. For testing, keep three SD trees (or three cards) and
+  point the launcher at the matching `ios3ds-<version>.firm`.
+- The 4.2.1 Wi-Fi fix addresses a stalled RX path; if the AR6014 firmware
+  itself stops answering after five minutes, the next log will show it (the
+  new `htc: dropped a data frame` line and the existing scan timeout are the
+  markers).
+
+### Hardware checklist [G]
+
+- [ ] 4.2.1: open Camera.app twice; the second session must log `CAM blocks
+      reset for a new camera session`, then deliver frames. Switch front/back
+      and open it again.
+- [ ] 4.2.1: join the home AP, use Settings scans after 5+ minutes, and
+      confirm scans still complete and the network list stays populated.
+- [ ] 4.2.1: record ~10 s in Voice Memos; `[mic] 1 s` must stay well above
+      `peak 15`, and the memo must contain audible sound. The `[mic] CODEC on`
+      line now includes `1:51` (bias) and `1:47` (PGA).
+- [ ] 3.1.3 and 2.2.1: rebuild the card (`make firm shim sdimg IOS=...`), then
+      boot: the panic should be gone. Send `log.txt` either way.
+- [ ] Check the FAT timestamp of `sd:/ios3ds/log.txt` and of an archived
+      `logs/*.log`: it must match the console clock, not 2024-01-11.
+- [ ] 2.2.1: `python3 install.py --ios 2.2.1 ...` must build/run `mkitdb`
+      (libgpod-dev) without a manual download.
+
+## 166. Issue 1, sixth report: 2.2.1 still panics at `mig_table_max_displ`; timer/FIQ guard
+
+Report (Dec 9, build `m1-0.4.0-362-geb8356a`, iOS **2.2.1**): the new card
+shows the timestamp/log-folder fix, but still ends with
+
+```
+Darwin Kernel Version 9.4.1 ...
+standard timeslicing quantum is 10000 us
+vm_page_bootstrap: 62333 free pages and 3203 wired pages
+mig_table_max_displ = 79
+panic(cpu 0 caller 0xC0068D84): "sleh_abort at interrupt context"
+```
+
+### What changed / what did not [V]
+
+- The shim is the rebuilt one (`shim: 24052 bytes`, not 24068), and the boot
+  logs `[log] this boot: sd:/ios3ds/log.txt; every older boot is kept in
+  sd:/ios3ds/logs/`; so the new payload reached the card.
+- The panic is at the **same** `_sleh_abort+0x308` as the previous 2.2.1 log,
+  with the same XNU lines before it. The `cpu_data` timer offsets were wrong
+  (entry 165), but fixing them did not move the crash.
+- `_fleh_fiq_s5l8900x` (`0xc006673c`) uses the FIQ-banked `r8` (cpu_data),
+  `r10` (timer base) and `r11`, loaded by `init_cpu_timebase` from
+  `cpu_data+0x70/+0x78/+0x7c`. `sleh_abort` only says "interrupt context"
+  (its `ml_at_interrupt_context()` test saw an interrupt-stack SP), so the
+  abort is inside the kernel's FIQ path or a C hook it calls, not the ARM9.
+- The remaining likely trigger is the **first timer IRQ before the kernel has
+  armed its own deadline/FIQ state**. Our `shim_init` enables GIC IRQ 29 and
+  the first `set_decrementer` can arrive after a stale/early timer event.
+
+### Fix [V]
+
+`kernel/shim/entry.S`, timer path:
+
+1. If `st_dec_calls == 0` (the kernel has never called `set_decrementer`), do
+   not enter XNU's FIQ handler; re-arm the private timer in 64 ticks and
+   return.
+2. Otherwise read the FIQ-banked `r9` through a short FIQ-mode switch and
+   require it to point into the kernel image (`r9 - VIRT_BASE <
+   0x08000000`). If not, defer the tick the same way. This turns a jump
+   through 0 into a harmless deferred tick and lets the timer start once
+   `init_cpu_timebase` has installed the handler.
+
+The check runs in IRQ mode with I/F masked; `r3` is saved on the shim's
+private IRQ stack and the interrupted `r0-r2` stay in `irq_save0..2`.
+
+### Verification [V]
+
+- `make test` passes (all Python and host C tests). No arm-none-eabi
+  toolchain is available here, so the shim itself was not rebuilt in this
+  worktree. **The tester must rebuild (`make sdimg IOS=2.2.1`), because the
+  old payload cannot contain this guard.**
+- 4.2.1 is unchanged: `st_dec_calls` is already nonzero before the first
+  timer and `r9` is valid, so the new branch is not taken.
+
+### Not done [G]
+
+- If 2.2.1 still panics after this, the next step is to log the FIQ frame
+  (`r8/r9/r10/r11`, interrupted PC/SPSR, IAR) from the shim before `mov pc,
+  r9`, then compare it with `_fleh_fiq_s5l8900x`. The `[probe]` dump after a
+  5 s stall already shows the GIC/timer state but not those registers.
+- 3.1.3 has not been retested with entry 165/166; it shares the 2.2.1 path.
+
+### Hardware checklist [G]
+
+- [ ] Rebuild 2.2.1 (`make firm`, `make sdimg IOS=2.2.1`) and boot.
+- [ ] If it still panics, wait ~10 s before powering off: the ARM9's
+      `[probe]` dump should appear and show the timer/GIC state.
+- [ ] Run the same rebuild for 3.1.3.

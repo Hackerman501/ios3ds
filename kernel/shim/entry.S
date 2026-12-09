@@ -73,6 +73,21 @@
     .equ AXI_VA,     0xBFD00000
     .equ KERNEL_IRQ_CONT, IOS3DS_KPI_KERNEL_IRQ_CONT @ kernel IRQ handler after the 2 patched insns
 
+@ cpu_data field offsets the timer hooks read/write.  4.2.1/4.x: the 64-bit
+@ abstime offset is at +0x50/+0x54 and the decrementer copy at +0x60.
+@ 3.1.3 (7E18) shifted this block by 4 (see _s5l8900x_get_timebase: it adds
+@ +0x54/+0x58, and _ml_set_decrementer stores +0x64).  Writing the 4.2.1
+@ +0x60 there corrupted cpu_data and panicked in interrupt context; mkboot
+@ passes the per-version values (scripts/versions.py).
+#ifndef IOS3DS_CPU_DATA_ABSTIME_OFF
+#define IOS3DS_CPU_DATA_ABSTIME_OFF 0x50
+#endif
+#ifndef IOS3DS_CPU_DATA_DECREMENTER_OFF
+#define IOS3DS_CPU_DATA_DECREMENTER_OFF 0x60
+#endif
+    .equ CPU_DATA_ABSTIME_OFF, IOS3DS_CPU_DATA_ABSTIME_OFF
+    .equ CPU_DATA_DECREMENTER_OFF, IOS3DS_CPU_DATA_DECREMENTER_OFF
+
     .global _shim_base
 _shim_base:
     b shim_putc                     @ +0x00
@@ -312,7 +327,8 @@ shim_init:
     bx lr
 
 @ ---------------------------------------------------------------------------
-@ u64 get_abstime(cpu_data *r3) = ticks + cpu_data->abstime_offset(+0x50/+0x54)
+@ u64 get_abstime(cpu_data *r3) = ticks + cpu_data->abstime_offset
+@ (+0x50/+0x54 on 4.x, +0x54/+0x58 on 3.1.3: CPU_DATA_ABSTIME_OFF)
 @ STACKLESS: the kernel's fast mach_absolute_time path (SWI handler, ~0x80066290)
 @ calls this hook with sp pointing at nothing usable. Only r0-r2, r12.
 @
@@ -486,9 +502,9 @@ shim_get_abstime:
     bne 1b
     adds r0, r0, #1                 @ never 0: rtclock_init's tick base must not be 0 (the
     adc r1, r1, #0                  @ first read comes 1 raw tick after the start, >> 1 = 0)
-2:  ldr r2, [r3, #0x50]
+2:  ldr r2, [r3, #CPU_DATA_ABSTIME_OFF]
     adds r0, r0, r2
-    ldr r2, [r3, #0x54]
+    ldr r2, [r3, #(CPU_DATA_ABSTIME_OFF + 4)]
     adc r1, r1, r2
     bx lr
 
@@ -530,7 +546,7 @@ shim_set_decrementer:
     push {r0, r3, r4, lr}
     bl shim_init
     pop {r0, r3, r4, lr}
-    str r0, [r3, #0x60]             @ cpu_data->decrementer, like the original
+    str r0, [r3, #CPU_DATA_DECREMENTER_OFF]   @ cpu_data->decrementer, like the original
     str r0, st_dec_last
     str lr, st_dec_lr
     ldr r2, st_dec_calls
@@ -691,7 +707,30 @@ shim_irq_resume:
     mrs r2, spsr
     tst r2, #0x40                   @ FIQs masked where we interrupted?
     bne 3f
+    @ A stale timer IRQ from before the kernel armed its own deadline must not
+    @ run the FIQ handler either.
+    ldr r2, st_dec_calls
+    cmp r2, #0
+    beq 3f
+    @ Older kernels can arm the private timer before init_cpu_timebase has
+    @ installed the FIQ handler in r9 (issue 1, 2026-12-09: 2.2.1 still
+    @ panicked right after mig_table_max_displ).  Read r9_fiq; if it does not
+    @ point into the kernel, defer this tick instead of jumping through 0.
+    ldr sp, =aud_irq_stack_top
+    push {r3}
+    mrs r3, cpsr
+    orr r2, r3, #0xC0               @ keep I+F masked while switching modes
+    bic r2, r2, #0x1F
+    orr r2, r2, #0x11               @ FIQ mode
+    msr cpsr_c, r2
+    mov r2, r9                      @ FIQ-banked handler
+    msr cpsr_c, r3
+    pop {r3}
+    sub r2, r2, #VIRT_BASE
+    cmp r2, #0x08000000             @ inside the kernel image?
+    bhs 3f
     @ become an FIQ: lr_fiq = lr_irq, spsr_fiq = spsr_irq, then the vector's 'mov pc, r9'
+    mrs r2, spsr
     mov r0, lr
     mov r1, r2
     msr cpsr_c, #0xD1               @ FIQ mode, I+F masked

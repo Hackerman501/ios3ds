@@ -28,6 +28,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -59,6 +60,10 @@ SOURCES = [
     # per-version patch sets and rootfs overlays (experimental IOS=4.1 build)
     "kernel/patchsets/*.json", "rootfs/overlay-*.json",
     "tools/ios3ds-audio/dt_audio.py", "tools/ios3ds-mcu/dt_mcu.py",
+    # iOS 2.2.1's iTunesDB helper: the installer builds this on the user's PC
+    # (needs libgpod).  Issue 1 (2026-12-09): the release had neither the
+    # source nor this Makefile, so a 2.2.1 install stopped at mkrootfs.
+    "tools/music-itdb/Makefile", "tools/music-itdb/mkitdb.c",
     "tools/ios3ds-wifi/ios3ds-wifi-fw.gm9", "tools/ios3ds-wifi/nwmfw.py",
     "scripts/cydia.py", "scripts/certs.py", "scripts/music.py", "scripts/carryover.py", "scripts/crashlogs.py", "rootfs/recipe.json", "rootfs/cydia.json", "rootfs/cydia-2.x.json",
     "rootfs/files/*", "rootfs/certs/roots.pem", "rootfs/certs/roots-ec.pem",
@@ -82,8 +87,11 @@ FORBIDDEN_NAMES = ("kernel.bin", "devtree.bin", "rootfs.hfs", "kernelcache", "de
                    "dyld_shared_cache", "fakeio.bin", "boot.cfg", "manifest.json")
 FORBIDDEN_EXT = (".ipsw", ".img3", ".dmg", ".hfs", ".macho")
 # content signatures of Apple images: IMG3, decompressed/compressed kernelcache,
-# dyld cache, Apple flat device tree marker
-MAGICS = (b"3gmI", b"complzss", b"dyld_v1 ", b"Darwin Kernel Version")
+# dyld cache, Apple flat device tree marker. XNU's banner must carry its version:
+# our own firmware contains the bare "Darwin Kernel Version " search needle and
+# error text (boot/common/kernel_ver.h, boot/arm9/main.c), which is not Apple's.
+MAGICS = (b"3gmI", b"complzss", b"dyld_v1 ")
+MAGIC_RE = re.compile(rb"Darwin Kernel Version \d+\.\d+\.\d+")
 
 
 def sha256(path):
@@ -105,6 +113,9 @@ def check_clean(name, data):
     for m in MAGICS:
         if m in data:
             raise SystemExit("[mkrelease] refusing %s: contains %r (Apple firmware content?)" % (name, m))
+    m = MAGIC_RE.search(data)
+    if m:
+        raise SystemExit("[mkrelease] refusing %s: contains %r (Apple firmware content?)" % (name, m.group(0)))
 
 
 def missing_imports(srcs):

@@ -69,6 +69,14 @@ The advanced `--staging DIR` option reuses an already extracted firmware
 build. There is no need for a toolchain, HFS+ editor source tree or any other
 developer setup: the release zip carries the prebuilt binaries.
 
+The source build checks that too: `make sdimg IOS=X` refuses a staging tree
+whose `manifest.json` names another build, so a 2.2.1 build cannot
+silently use a 4.2.1 firmware tree (`IOS3DS_ALLOW_MIXED_STAGING=1` is a
+bring-up-only override). At boot the loader prints the kernel's own
+`kernel version: Darwin Kernel Version ...` line, and non-default cards print
+`boot.cfg: built for iOS X`. Include those first lines of `log.txt` with any
+"no graphics"/boot report: they name the iOS that actually ran.
+
 When switching **between** iOS versions (for example from 4.2.1 to 2.2.1), use
 `--fresh`: settings and SpringBoard layouts from another major iOS version can
 be incompatible. On a same-version update, the usual data carry-over applies.
@@ -115,7 +123,9 @@ for the full table.
   8/8 and a typed URL loads. Fake GPS works through 2.x dylib builds.
 - `ios3ds-tone`, headphone route, keyboard click and the PCM test song work;
   the microphone is **off** (no VirtualAudio patch, no built-in mic in N72's
-  routing database). The accelerometer reports orientation changes. No
+  routing database). The test song needs the iTunesDB helper
+  (`tools/music-itdb`, libgpod-dev): the installer now builds it from the
+  release zip; if that fails, run `make music-itdb`. The accelerometer reports orientation changes. No
   Camera.app and no CoreMotion on this firmware; the camera shim still
   streams frames from both sensors, and `hwtest=2` reports the cameras PASS
   under QEMU's hardware-realistic timing (re-log 153).
